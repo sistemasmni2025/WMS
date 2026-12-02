@@ -1,0 +1,168 @@
+============================================================================
+ Consumir el web service del WMS - GeneXus 9
+============================================================================
+Primero importar el WSDL (01-WebService-WMS.txt).
+Tipos: los SDT que creo la importacion (ajustar nombres si traen prefijo).
+
+
+############################################################################
+ PrcWmsConfig      Clave del intercambio (la misma que tiene el WMS)
+############################################################################
+--- Rules ---
+Parm(out:&Clave);
+
+--- Variables ---
+&Clave           VarChar(100)
+
+--- Source ---
+&Clave = 'PEDIR-A-SISTEMAS'
+
+
+############################################################################
+ PrcWmsEnviarCheckIn      Individual o multiple
+############################################################################
+--- Rules ---
+Parm(out:&Acuses, out:&Error);
+
+--- Variables ---
+&Ws              WmsIntercambio          // External Object de la importacion
+&Movimientos     Movimiento  (Collection)
+&Movimiento      Movimiento
+&Documento       Documento
+&Renglon         Renglon
+&Acuses          Acuse       (Collection)
+&Acuse           Acuse
+&Clave           VarChar(100)
+&Error           VarChar(400)
+&i               Numeric(4)
+
+--- Source ---
+// ---- Encabezado ----
+&Movimiento = new()
+&Movimiento.IdConsecutivo   = 1001                // consecutivo general del ERP
+&Movimiento.Sucursal        = 'SMN18'             // donde se atiende
+&Movimiento.Tipo            = 'CHECKIN'           // o 'CHECKOUT'
+&Movimiento.FechaProgramada = YMDHMStoT(2026, 12, 3, 9, 0, 0)
+&Movimiento.Usuario         = 'COMPRAS01'
+
+// ---- Pedido 1 ----
+// En la practica, un For Each por pedido y otro por sus renglones:
+// For Each <pedidos de la recepcion>
+//     &Documento = new()
+//     &Documento.Folio       = <folio>
+//     &Documento.Contraparte = <proveedor>
+//     For Each <renglones del pedido>
+//         &Renglon = new()
+//         &Renglon.NumRenglon   = <renglon>
+//         &Renglon.TipoProducto = <tipo>
+//         &Renglon.Clave        = <clave>
+//         &Renglon.Mspn         = <mspn>
+//         &Renglon.Descripcion  = <descripcion>
+//         &Renglon.Medida       = <medida>
+//         &Renglon.Cantidad     = <cantidad>
+//         &Documento.Renglones.Add(&Renglon)
+//     EndFor
+//     &Movimiento.Documentos.Add(&Documento)
+// EndFor
+
+&Documento = new()
+&Documento.Folio       = 'PED-35292'
+&Documento.Contraparte = 'Industrias Michelin'
+
+&Renglon = new()
+&Renglon.NumRenglon   = 1
+&Renglon.TipoProducto = 'LLANTA'
+&Renglon.Clave        = 'MPL-733'
+&Renglon.Mspn         = 'MPL733'
+&Renglon.Descripcion  = '245/35R19 93Y PILOT SPORT CUP 2 XL'
+&Renglon.Medida       = '245/35R19'
+&Renglon.Cantidad     = 2
+&Documento.Renglones.Add(&Renglon)
+
+&Movimiento.Documentos.Add(&Documento)
+
+// ---- Pedido 2 (solo si es multiple: se cotejan juntos en piso) ----
+&Documento = new()
+&Documento.Folio       = 'PED-35301'
+&Documento.Contraparte = 'Industrias Michelin'
+
+&Renglon = new()
+&Renglon.NumRenglon   = 1
+&Renglon.TipoProducto = 'CAMARA'
+&Renglon.Clave        = 'CAM-1100'
+&Renglon.Descripcion  = 'CAMARA 11R22.5 VALVULA TR78A'
+&Renglon.Cantidad     = 10
+&Documento.Renglones.Add(&Renglon)
+
+&Movimiento.Documentos.Add(&Documento)
+
+&Movimientos.Add(&Movimiento)
+// Se pueden agregar mas movimientos a la misma llamada (maximo 100)
+
+// ---- Enviar ----
+Call(PrcWmsConfig, &Clave)
+&Ws.EnviarMovimientos(&Clave, &Movimientos, &Acuses, &Error)
+
+If &Error = ''
+    For &i = 1 To &Acuses.Count
+        &Acuse = &Acuses.Item(&i)
+        // RECIBIDO o DUPLICADO: ya esta en el WMS
+        // RECHAZADO: no entro, &Acuse.Mensaje dice por que
+    EndFor
+EndIf
+
+
+############################################################################
+ PrcWmsCancelar      Cancela movimientos que todavia no se empiezan en piso
+############################################################################
+--- Rules ---
+Parm(in:&IdConsecutivo, out:&Acuses, out:&Error);
+
+--- Variables ---
+&Ws              WmsIntercambio
+&IdConsecutivo   Numeric(10)
+&Ids             Id      (Collection)
+&Id              Id
+&Acuses          Acuse   (Collection)
+&Clave           VarChar(100)
+&Error           VarChar(400)
+
+--- Source ---
+&Id = new()
+&Id.IdConsecutivo = &IdConsecutivo
+&Ids.Add(&Id)
+Call(PrcWmsConfig, &Clave)
+&Ws.CancelarMovimientos(&Clave, &Ids, &Acuses, &Error)
+// CANCELADO = listo. RECHAZADO = ya se empezo en piso.
+
+
+############################################################################
+ PrcWmsRespaldoResultados   SOLO si el web service del ERP estuvo caido:
+                            pide lo terminado que falta y lo confirma
+############################################################################
+--- Variables ---
+&Ws              WmsIntercambio
+&Resultados      Resultado (Collection)
+&Resultado       Resultado
+&Ids             Id        (Collection)
+&Id              Id
+&Acuses          Acuse     (Collection)
+&Clave           VarChar(100)
+&Error           VarChar(400)
+&i               Numeric(4)
+
+--- Source ---
+Call(PrcWmsConfig, &Clave)
+&Ws.ConsultarResultados(&Clave, &Resultados, &Error)
+If &Error = ''
+    For &i = 1 To &Resultados.Count
+        &Resultado = &Resultados.Item(&i)
+        // aplicar igual que en WmsRecibirResultados (03-Recibir-resultados.txt)
+        &Id = new()
+        &Id.IdConsecutivo = &Resultado.IdConsecutivo
+        &Ids.Add(&Id)
+    EndFor
+    If &Ids.Count > 0
+        &Ws.ConfirmarResultados(&Clave, &Ids, &Acuses, &Error)
+    EndIf
+EndIf

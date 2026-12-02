@@ -1,0 +1,15 @@
+# Claves (TOMTOM_KEY, WMS_ERP_CLAVE...): nunca se suben
+.env
+.env.*
+
+# Dependencias y compilados
+node_modules/
+dist/
+__pycache__/
+*.log
+
+# Base de datos local del servidor y datos reales extraidos
+server/datos/
+web/public/reales/
+datos/bce/
+datos/auditoria/

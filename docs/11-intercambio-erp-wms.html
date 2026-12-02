@@ -1,0 +1,339 @@
+<title>Intercambio ERP y WMS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;800&family=Saira:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: contrato técnico para el responsable del ERP
+   IDEA ficha de intercambio entre dos sistemas: dos carriles, sellos de estado
+   COLOUR blanco, tinta azul noche, azul de la marca, amarillo de etiqueta, rojo para rechazos
+   TYPE Saira Condensed para títulos + Saira para texto */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1424);--ink:light-dark(#0f1e3d,#e8edf6);--gris:light-dark(#5b6b82,#9fb0c8);--linea:light-dark(#dfe6f0,#26324a);--panel:light-dark(#f4f7fc,#141e33);--azul:light-dark(#27509b,#7ea4ec);--amarillo:#fce500;--rojo:light-dark(#c41f1f,#ff7b7b);--verde:light-dark(#12875a,#5fd3a0);--code:light-dark(#0f1e3d,#0a0f1b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Saira,system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:'Saira Condensed',Saira,sans-serif;line-height:1.08;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin-bottom:.4em}
+h3{font-size:20px;font-weight:600;margin:1.4em 0 .4em}
+p{margin:.5em 0;max-width:72ch}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+.estado{display:inline-block;background:var(--amarillo);color:#0f1e3d;font-weight:700;font-size:14px;padding:2px 10px;border-radius:6px}
+.lead{font-size:18px;max-width:70ch}
+.meta{color:var(--gris);font-size:14px}
+.top{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.top{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:end}}
+.resumen{border-left:4px solid var(--amarillo);background:var(--panel);padding:14px 18px;border-radius:0 12px 12px 0}
+.resumen ul{margin:.3em 0 0;padding-left:1.1em}
+.ruta{margin-top:28px;border:1px solid var(--linea);border-radius:16px;overflow:hidden}
+.carriles{display:grid;grid-template-columns:110px repeat(5,minmax(0,1fr))}
+.carril{padding:14px 12px;font-family:'Saira Condensed';font-weight:800;font-size:20px;display:flex;flex-direction:column;justify-content:center;background:var(--panel)}
+.carril small{font-family:Saira;font-weight:400;font-size:13px;color:var(--gris)}
+.celda{padding:12px 10px;border-left:1px dashed var(--linea);position:relative;min-height:112px}
+.fila-erp .celda,.fila-erp .carril{border-bottom:1px solid var(--linea)}
+.paso{border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.35;height:100%}
+.paso b{display:block;font-size:15px;margin-bottom:2px}
+.paso .n{font-family:'Saira Condensed';font-weight:800;font-size:26px;line-height:1;display:block;margin-bottom:4px}
+.p-erp{background:color-mix(in srgb,var(--azul) 12%,transparent)}
+.p-wms{background:var(--ink);color:var(--bg)}
+.p-wms .n{color:var(--amarillo)}
+.p-zebra{background:var(--amarillo);color:#0f1e3d}
+.flecha{position:absolute;left:50%;width:2px;background:var(--azul);transform:translateX(-50%)}
+.flecha::after{content:'';position:absolute;left:50%;transform:translateX(-50%);border:7px solid transparent}
+.baja{bottom:-1px;height:16px}.baja::after{bottom:-12px;border-top-color:var(--azul)}
+.sube{top:-1px;height:16px}.sube::after{top:-12px;border-bottom-color:var(--azul)}
+@media(max-width:820px){.ruta{display:flex;flex-direction:column}.carriles{grid-template-columns:minmax(0,1fr)}.carril{display:none}.celda{border-left:0;min-height:0;border-bottom:1px solid var(--linea)}.flecha{display:none}.vacia{display:none}.fila-erp,.fila-wms{display:contents}.orden-1{order:1}.orden-2{order:2}.orden-3{order:3}.orden-4{order:4}.orden-5{order:5}.paso::before{content:attr(data-quien);display:block;font-size:12px;font-weight:700;opacity:.75}}
+.sec{border-top:1px solid var(--linea)}
+.dos{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:980px){.dos{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.scroll{overflow-x:auto;border:1px solid var(--linea);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:700;color:var(--gris);font-size:13px;padding:8px 10px;border-bottom:2px solid var(--ink);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid var(--linea);vertical-align:top}
+td:first-child{font-weight:700;white-space:nowrap}
+td.t{white-space:nowrap;color:var(--gris);font-size:13px}
+td.o{text-align:center}
+tr.sub td:first-child{padding-left:24px}
+pre{margin:0;background:var(--code);color:#e8edf6;padding:16px 18px;border-radius:12px;overflow-x:auto;font:13px/1.55 ui-monospace,Consolas,monospace}
+pre .c{color:#9fb0c8}pre .k{color:#fce500}pre .v{color:#8fe3b8}
+.sello{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:5px;white-space:nowrap}
+.s-ok{background:color-mix(in srgb,var(--verde) 16%,transparent);color:var(--verde)}
+.s-dup{background:var(--panel);color:var(--gris);border:1px solid var(--linea)}
+.s-no{background:color-mix(in srgb,var(--rojo) 14%,transparent);color:var(--rojo)}
+.endpoints{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));margin-top:12px}
+.ep{border:1px solid var(--linea);border-radius:12px;padding:14px 16px}
+.ep code{font-weight:600;font-size:14px}
+.ep .m{display:inline-block;font:700 12px Saira;padding:1px 8px;border-radius:5px;background:var(--azul);color:var(--bg);margin-right:6px}
+.ep.erp{border-color:var(--amarillo);border-width:2px}
+.ep.erp .m{background:var(--amarillo);color:#0f1e3d}
+.multi{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);margin-top:14px}
+@media(min-width:820px){.multi{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.caso{background:var(--panel);border-radius:12px;padding:14px 16px}
+.caso b{display:block;font-family:'Saira Condensed';font-size:20px}
+.reglas{display:grid;gap:10px 28px;grid-template-columns:minmax(0,1fr);padding:0;list-style:none;margin:0}
+@media(min-width:820px){.reglas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.reglas li{border-left:3px solid var(--azul);padding:2px 0 2px 12px}
+.reglas b{display:block}
+.preguntas{counter-reset:q;list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.preguntas li{counter-increment:q;display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:start;background:var(--panel);padding:12px 14px;border-radius:12px}
+.preguntas li::before{content:counter(q);font:800 22px 'Saira Condensed';color:var(--azul)}
+footer{color:var(--gris);font-size:14px}
+</style>
+
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <span class="estado">Versión 0.3 · web service listo en el servidor de pruebas</span>
+      <h1 style="margin-top:12px">Check-in y check-out entre el ERP y el WMS</h1>
+      <p class="lead">El ERP manda lo que va a entrar o salir; el WMS lo atiende en piso con las Zebra y, al terminar, le avisa al ERP lo que realmente pasó.</p>
+      <p class="meta">Multillantas Nieto · 2 de diciembre de 2026 · Código GeneXus 9 listo para copiar en la carpeta docs/genexus9.</p>
+    </div>
+    <div class="resumen">
+      <b>En corto</b>
+      <ul>
+        <li><b>Web service SOAP con WSDL</b>: GeneXus 9 lo importa y crea solo los SDT y las llamadas.</li>
+        <li><b>Múltiple</b> = varios pedidos que se cotejan, acomodan y marcan zona juntos en piso. <b>Individual</b> = un pedido.</li>
+        <li>Al terminar en piso, <b>el WMS le manda el resultado al ERP</b>; si no lo alcanza, reintenta.</li>
+        <li><b>Consecutivo general</b>: no depende de la sucursal.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="wrap ruta" role="img" aria-label="Recorrido: el ERP envía, el WMS acusa, las Zebra atienden, el WMS avisa el resultado al ERP y el ERP lo aplica y confirma">
+    <div class="carriles fila-erp">
+      <div class="carril">ERP<small>GeneXus 9</small></div>
+      <div class="celda orden-1"><div class="paso p-erp" data-quien="ERP"><span class="n">1</span><b>Envía movimientos</b>Uno o varios; cada uno con uno o varios pedidos.</div><span class="flecha baja"></span></div>
+      <div class="celda vacia"></div>
+      <div class="celda vacia"></div>
+      <div class="celda vacia"></div>
+      <div class="celda orden-5"><div class="paso p-erp" data-quien="ERP"><span class="n">5</span><b>Aplica y confirma</b>Registra cantidades reales y contesta CONFIRMADO en la misma llamada.</div></div>
+    </div>
+    <div class="carriles fila-wms">
+      <div class="carril">WMS<small>plataforma y Zebra</small></div>
+      <div class="celda vacia"></div>
+      <div class="celda orden-2"><div class="paso p-wms" data-quien="WMS"><span class="n">2</span><b>Acuse inmediato</b>Recibido, duplicado o rechazado, con el motivo.</div><span class="flecha sube"></span></div>
+      <div class="celda orden-3"><div class="paso p-zebra" data-quien="Piso"><span class="n">3</span><b>Se atiende en piso</b>Check-in: cotejo y acomodo. Check-out: surtido y embarque.</div></div>
+      <div class="celda orden-4"><div class="paso p-wms" data-quien="WMS"><span class="n">4</span><b>Avisa el resultado</b>En cuanto se termina, lo manda al web service del ERP.</div><span class="flecha sube"></span></div>
+      <div class="celda vacia"></div>
+    </div>
+  </div>
+</header>
+
+<section class="band sec">
+  <div class="wrap">
+    <h2>Cómo se conecta</h2>
+    <p>Hay dos web services. El del WMS, que el ERP consume para mandar movimientos. Y uno pequeño del ERP, que el WMS llama para entregar los resultados en cuanto se terminan en piso.</p>
+    <div class="endpoints">
+      <div class="ep"><span class="m">WSDL</span><code>http://172.16.71.200:4200/wms/api/erp/ws?wsdl</code><p class="meta">Se importa en GeneXus 9: Tools › Application Integration › WSDL Import. En producción cambia solo la dirección.</p></div>
+      <div class="ep"><span class="m">ERP → WMS</span><code>EnviarMovimientos</code><p class="meta">Pasos 1 y 2. Manda Movimientos, recibe Acuses.</p></div>
+      <div class="ep"><span class="m">ERP → WMS</span><code>CancelarMovimientos</code><p class="meta">Cancela lo que todavía no se empieza en piso.</p></div>
+      <div class="ep erp"><span class="m">WMS → ERP</span><code>WmsRecibirResultados</code><p class="meta">Pasos 4 y 5. Procedimiento del ERP expuesto como web service: recibe los resultados y contesta qué aplicó.</p></div>
+      <div class="ep"><span class="m">Respaldo</span><code>ConsultarResultados · ConfirmarResultados</code><p class="meta">Por si el web service del ERP estuvo caído: pide lo pendiente y lo confirma.</p></div>
+    </div>
+    <p class="meta">Cada operación lleva el parámetro <code>Clave</code> con la clave del intercambio y regresa <code>Error</code> vacío si se atendió.</p>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap">
+    <h2>Individual y múltiple</h2>
+    <div class="multi">
+      <div class="caso"><b>Individual</b>Un movimiento con un pedido. En piso se coteja con el folio del pedido, como hoy.</div>
+      <div class="caso"><b>Múltiple</b>Un movimiento con varios pedidos, por ejemplo un camión que trae 3 pedidos de productos distintos. En piso se cotejan, acomodan y marcan zona <b>juntos</b>, como un solo documento <code>REC-1001</code> (en check-out, <code>SAL-1001</code>). El resultado regresa separado por pedido y renglón.</div>
+    </div>
+    <p class="meta">Además, en una sola llamada pueden ir varios movimientos (hasta 100).</p>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap dos">
+    <div>
+      <h2>Lo que manda el ERP</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Campo</th><th>Tipo</th><th>Oblig.</th><th>Qué es</th></tr></thead>
+        <tbody>
+          <tr><td>IdConsecutivo</td><td class="t">N(10)</td><td class="o">Sí</td><td>Consecutivo general del ERP; no se repite nunca. Si llega repetido, no se registra dos veces.</td></tr>
+          <tr><td>Sucursal</td><td class="t">C(10)</td><td class="o">Sí</td><td>Dónde se atiende: SMN18, BCE…</td></tr>
+          <tr><td>Tipo</td><td class="t">C(10)</td><td class="o">Sí</td><td>CHECKIN o CHECKOUT.</td></tr>
+          <tr><td>FechaProgramada</td><td class="t">DateTime</td><td class="o">No</td><td>Cuándo se espera que llegue o salga.</td></tr>
+          <tr><td>Usuario</td><td class="t">C(30)</td><td class="o">Sí</td><td>Quién lo genera en el ERP.</td></tr>
+          <tr><td>Observaciones</td><td class="t">C(200)</td><td class="o">No</td><td>Texto libre.</td></tr>
+          <tr><td>Documentos</td><td class="t">Colección</td><td class="o">Sí</td><td>1 = individual, 2 o más = múltiple (hasta 50).</td></tr>
+          <tr class="sub"><td>Folio</td><td class="t">C(20)</td><td class="o">Sí</td><td>Pedido o traspaso: PED-35292, TRA-30352…</td></tr>
+          <tr class="sub"><td>Contraparte</td><td class="t">C(80)</td><td class="o">No</td><td>Proveedor o sucursal.</td></tr>
+          <tr class="sub"><td>Renglones</td><td class="t">Colección</td><td class="o">Sí</td><td>Hasta 500 en todo el movimiento.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Renglón</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Campo</th><th>Tipo</th><th>Oblig.</th><th>Qué es</th></tr></thead>
+        <tbody>
+          <tr><td>NumRenglon</td><td class="t">N(4)</td><td class="o">Sí</td><td>1, 2, 3… dentro del documento.</td></tr>
+          <tr><td>TipoProducto</td><td class="t">C(20)</td><td class="o">Sí</td><td>LLANTA, CAMARA, CORBATA, RIN, ACCESORIO u OTRO.</td></tr>
+          <tr><td>Clave</td><td class="t">C(20)</td><td class="o">Sí</td><td>Clave del artículo.</td></tr>
+          <tr><td>Mspn</td><td class="t">C(30)</td><td class="o">No</td><td>Código del fabricante; ayuda a la Zebra a reconocer la llanta.</td></tr>
+          <tr><td>Descripcion</td><td class="t">C(120)</td><td class="o">Sí</td><td>Como aparece en el ERP.</td></tr>
+          <tr><td>Medida</td><td class="t">C(30)</td><td class="o">No</td><td>Por ejemplo 245/35R19.</td></tr>
+          <tr><td>Cantidad</td><td class="t">N(8)</td><td class="o">Sí</td><td>Piezas enteras, mayor a cero.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Ejemplo: check-in múltiple de dos pedidos</h3>
+<pre><span class="c">&lt;!-- EnviarMovimientos --&gt;</span>
+<span class="k">&lt;Movimiento&gt;</span>
+  &lt;IdConsecutivo&gt;<span class="v">1001</span>&lt;/IdConsecutivo&gt;
+  &lt;Sucursal&gt;<span class="v">SMN18</span>&lt;/Sucursal&gt;
+  &lt;Tipo&gt;<span class="v">CHECKIN</span>&lt;/Tipo&gt;
+  &lt;Usuario&gt;<span class="v">COMPRAS01</span>&lt;/Usuario&gt;
+  <span class="k">&lt;Documentos&gt;</span>
+    <span class="k">&lt;Documento&gt;</span>
+      &lt;Folio&gt;<span class="v">PED-35292</span>&lt;/Folio&gt;
+      &lt;Contraparte&gt;<span class="v">Industrias Michelin</span>&lt;/Contraparte&gt;
+      <span class="k">&lt;Renglones&gt;&lt;Renglon&gt;</span>
+        &lt;NumRenglon&gt;<span class="v">1</span>&lt;/NumRenglon&gt;&lt;TipoProducto&gt;<span class="v">LLANTA</span>&lt;/TipoProducto&gt;
+        &lt;Clave&gt;<span class="v">MPL-733</span>&lt;/Clave&gt;&lt;Cantidad&gt;<span class="v">2</span>&lt;/Cantidad&gt;
+        &lt;Descripcion&gt;<span class="v">245/35R19 93Y PILOT SPORT CUP 2 XL</span>&lt;/Descripcion&gt;
+      <span class="k">&lt;/Renglon&gt;&lt;/Renglones&gt;</span>
+    <span class="k">&lt;/Documento&gt;</span>
+    <span class="k">&lt;Documento&gt;</span>
+      &lt;Folio&gt;<span class="v">PED-35301</span>&lt;/Folio&gt;
+      <span class="k">&lt;Renglones&gt;&lt;Renglon&gt;</span>
+        &lt;NumRenglon&gt;<span class="v">1</span>&lt;/NumRenglon&gt;&lt;TipoProducto&gt;<span class="v">CAMARA</span>&lt;/TipoProducto&gt;
+        &lt;Clave&gt;<span class="v">CAM-1100</span>&lt;/Clave&gt;&lt;Cantidad&gt;<span class="v">10</span>&lt;/Cantidad&gt;
+        &lt;Descripcion&gt;<span class="v">CAMARA 11R22.5 VALVULA TR78A</span>&lt;/Descripcion&gt;
+      <span class="k">&lt;/Renglon&gt;&lt;/Renglones&gt;</span>
+    <span class="k">&lt;/Documento&gt;</span>
+  <span class="k">&lt;/Documentos&gt;</span>
+<span class="k">&lt;/Movimiento&gt;</span></pre>
+      <h3>Respuesta inmediata (acuse)</h3>
+<pre><span class="k">&lt;Acuse&gt;</span>
+  &lt;IdConsecutivo&gt;<span class="v">1001</span>&lt;/IdConsecutivo&gt;
+  &lt;Estado&gt;<span class="v">RECIBIDO</span>&lt;/Estado&gt;
+  &lt;Mensaje&gt;<span class="v">En piso se atiende como REC-1001</span>&lt;/Mensaje&gt;
+<span class="k">&lt;/Acuse&gt;</span></pre>
+      <p><span class="sello s-ok">RECIBIDO</span> se registró. <span class="sello s-dup">DUPLICADO</span> ese id ya había entrado; no pasa nada. <span class="sello s-no">RECHAZADO</span> no se registró; el mensaje dice por qué (sucursal desconocida, sin renglones, pedido que ya está en otro movimiento abierto…).</p>
+    </div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap dos">
+    <div>
+      <h2>Lo que regresa el WMS</h2>
+      <p>En cuanto se termina el cotejo (check-in) o se cierra el embarque (check-out), el WMS lo manda a <code>WmsRecibirResultados</code>. Si el ERP no contesta o no confirma, lo vuelve a mandar más tarde (1, 2, 4… hasta cada 60 minutos), así que nada se pierde.</p>
+      <div class="scroll"><table>
+        <thead><tr><th>Campo</th><th>Tipo</th><th>Qué es</th></tr></thead>
+        <tbody>
+          <tr><td>IdConsecutivo</td><td class="t">N(10)</td><td>El mismo que mandó el ERP.</td></tr>
+          <tr><td>Sucursal, Tipo</td><td class="t">C(10)</td><td>Los mismos del envío.</td></tr>
+          <tr><td>Estado</td><td class="t">C(20)</td><td>TERMINADO o CON_DIFERENCIAS.</td></tr>
+          <tr><td>FechaInicio / FechaFin</td><td class="t">DateTime</td><td>Cuándo se empezó y terminó en piso.</td></tr>
+          <tr><td>Atendio</td><td class="t">C(30)</td><td>Usuario de la Zebra.</td></tr>
+          <tr><td>Documentos</td><td class="t">Colección</td><td>Cada pedido con su Folio y sus Renglones.</td></tr>
+          <tr><td>Sobrantes</td><td class="t">Colección</td><td>Lo que llegó o salió sin venir en ningún pedido.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Renglón del resultado</h3>
+      <div class="scroll"><table>
+        <thead><tr><th>Campo</th><th>Tipo</th><th>Qué es</th></tr></thead>
+        <tbody>
+          <tr><td>NumRenglon</td><td class="t">N(4)</td><td>El del envío (0 en sobrantes).</td></tr>
+          <tr><td>Clave</td><td class="t">C(20)</td><td>Artículo.</td></tr>
+          <tr><td>CantidadEsperada</td><td class="t">N(8)</td><td>Lo que mandó el ERP.</td></tr>
+          <tr><td>CantidadReal</td><td class="t">N(8)</td><td>Lo contado en buen estado.</td></tr>
+          <tr><td>Danadas</td><td class="t">N(8)</td><td>Piezas apartadas por daño.</td></tr>
+          <tr><td>Diferencia</td><td class="t">N(8) con signo</td><td>Check-in: lo que llegó (buenas + dañadas) − esperada. Check-out: lo que subió al camión − esperada.</td></tr>
+          <tr><td>Ubicacion</td><td class="t">C(20)</td><td>Check-in: lote o zona donde quedó. Check-out: embarque.</td></tr>
+          <tr><td>Nota</td><td class="t">C(120)</td><td>Motivo de la diferencia o del daño.</td></tr>
+        </tbody>
+      </table></div>
+      <p class="meta">En un múltiple, lo cotejado de un artículo que viene en varios pedidos se reparte pedido por pedido, en el orden en que se mandaron.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">Ejemplo: el múltiple, ya terminado</h3>
+<pre><span class="k">&lt;Resultado&gt;</span>
+  &lt;IdConsecutivo&gt;<span class="v">1001</span>&lt;/IdConsecutivo&gt;&lt;Sucursal&gt;<span class="v">SMN18</span>&lt;/Sucursal&gt;
+  &lt;Tipo&gt;<span class="v">CHECKIN</span>&lt;/Tipo&gt;&lt;Estado&gt;<span class="v">CON_DIFERENCIAS</span>&lt;/Estado&gt;
+  &lt;FechaInicio&gt;<span class="v">2026-12-03T09:12:40</span>&lt;/FechaInicio&gt;
+  &lt;FechaFin&gt;<span class="v">2026-12-03T09:31:05</span>&lt;/FechaFin&gt;
+  &lt;Atendio&gt;<span class="v">ALMACEN03</span>&lt;/Atendio&gt;
+  <span class="k">&lt;Documentos&gt;</span>
+    <span class="k">&lt;Documento&gt;</span>&lt;Folio&gt;<span class="v">PED-35292</span>&lt;/Folio&gt;
+      <span class="k">&lt;Renglones&gt;&lt;Renglon&gt;</span>
+        &lt;NumRenglon&gt;<span class="v">1</span>&lt;/NumRenglon&gt;&lt;Clave&gt;<span class="v">MPL-733</span>&lt;/Clave&gt;
+        &lt;CantidadEsperada&gt;<span class="v">2</span>&lt;/CantidadEsperada&gt;&lt;CantidadReal&gt;<span class="v">2</span>&lt;/CantidadReal&gt;
+        &lt;Danadas&gt;<span class="v">0</span>&lt;/Danadas&gt;&lt;Diferencia&gt;<span class="v">0</span>&lt;/Diferencia&gt;
+        &lt;Ubicacion&gt;<span class="v">BCE-A-03</span>&lt;/Ubicacion&gt;
+      <span class="k">&lt;/Renglon&gt;&lt;/Renglones&gt;</span>
+    <span class="k">&lt;/Documento&gt;</span>
+    <span class="k">&lt;Documento&gt;</span>&lt;Folio&gt;<span class="v">PED-35301</span>&lt;/Folio&gt;
+      <span class="k">&lt;Renglones&gt;&lt;Renglon&gt;</span>
+        &lt;NumRenglon&gt;<span class="v">1</span>&lt;/NumRenglon&gt;&lt;Clave&gt;<span class="v">CAM-1100</span>&lt;/Clave&gt;
+        &lt;CantidadEsperada&gt;<span class="v">10</span>&lt;/CantidadEsperada&gt;&lt;CantidadReal&gt;<span class="v">8</span>&lt;/CantidadReal&gt;
+        &lt;Danadas&gt;<span class="v">1</span>&lt;/Danadas&gt;&lt;Diferencia&gt;<span class="v">-1</span>&lt;/Diferencia&gt;
+        &lt;Ubicacion&gt;<span class="v">BCE-ESP-CAM</span>&lt;/Ubicacion&gt;
+        &lt;Nota&gt;<span class="v">Dañadas: Válvula rota. Faltó en el camión</span>&lt;/Nota&gt;
+      <span class="k">&lt;/Renglon&gt;&lt;/Renglones&gt;</span>
+    <span class="k">&lt;/Documento&gt;</span>
+  <span class="k">&lt;/Documentos&gt;</span>
+  <span class="k">&lt;Sobrantes/&gt;</span>
+<span class="k">&lt;/Resultado&gt;</span></pre>
+    </div>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap dos">
+    <div>
+      <h2>Del lado de GeneXus 9</h2>
+      <p>Para mandar: importar el WSDL y llamar las operaciones del External Object que crea la importación. Para recibir: un procedimiento <code>WmsRecibirResultados</code> expuesto como web service, que lee los resultados con <code>FromXml()</code> y contesta con <code>ToXml()</code>.</p>
+      <p class="meta">Código completo en <code>docs/genexus9</code>: <b>01-WebService-WMS.txt</b> (importación, operaciones y llamada de ejemplo), <b>02-Enviar-movimientos.txt</b> (check-in individual y múltiple, cancelar, respaldo) y <b>03-Recibir-resultados.txt</b> (SDT y el procedimiento que recibe).</p>
+    </div>
+<pre><span class="c">// Mandar (después de importar el WSDL)</span>
+&amp;Movimiento.Documentos.Add(&amp;Documento)   <span class="c">// uno por pedido</span>
+&amp;Movimientos.Add(&amp;Movimiento)
+&amp;Ws.EnviarMovimientos(&amp;Clave, &amp;Movimientos, &amp;Acuses, &amp;Error)
+
+<span class="c">// Recibir: WmsRecibirResultados</span>
+<span class="c">// Parm(in:&amp;Clave, in:&amp;Resultados, out:&amp;Respuesta);</span>
+&amp;Lista.FromXml(&amp;Resultados)
+<span class="k">For</span> &amp;i = <span class="v">1</span> <span class="k">To</span> &amp;Lista.Count
+    <span class="c">// aplicar cada pedido y renglón</span>
+    &amp;Acuse.Estado = <span class="v">'CONFIRMADO'</span>
+    &amp;Acuses.Add(&amp;Acuse)
+<span class="k">EndFor</span>
+&amp;Respuesta = &amp;Acuses.ToXml()</pre>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap">
+    <h2>Reglas del acuerdo</h2>
+    <ul class="reglas">
+      <li><b>Consecutivo general</b>Un solo IdConsecutivo para toda la empresa. La sucursal va como dato del movimiento.</li>
+      <li><b>Reenviar es seguro</b>Con el mismo IdConsecutivo, el WMS contesta DUPLICADO y no registra doble.</li>
+      <li><b>Un pedido, un movimiento abierto</b>Un pedido no puede estar en dos movimientos sin terminar.</li>
+      <li><b>No se edita</b>Para corregir se cancela (si aún no se atiende) y se manda otro con nuevo consecutivo.</li>
+      <li><b>El ERP no aplica dos veces</b>Si le llega un resultado ya aplicado (por un reintento), solo contesta CONFIRMADO.</li>
+      <li><b>Cantidades en piezas enteras</b>Diferencia negativa es faltante, positiva es sobrante.</li>
+      <li><b>Fechas y texto</b>AAAA-MM-DDThh:mm:ss en hora local; texto en UTF-8.</li>
+      <li><b>Solo red interna</b>Más la clave del intercambio en cada llamada.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band sec">
+  <div class="wrap">
+    <h2>Lo que necesitamos que nos confirmen</h2>
+    <ol class="preguntas">
+      <li>La dirección y el namespace de su web service <code>WmsRecibirResultados</code> en pruebas, para que el WMS empiece a mandar.</li>
+      <li>El catálogo de TipoProducto: ¿usan claves propias que debamos respetar?</li>
+      <li>¿Qué hace el ERP con las diferencias y las dañadas? Define si basta con regresarlas o si hay que separarlas por motivo.</li>
+      <li>En check-out, ¿piden a veces un DOT o lote específico?</li>
+    </ol>
+  </div>
+</section>
+
+<footer class="band sec"><div class="wrap">Documento de trabajo del equipo del WMS. Folios, claves y cantidades de los ejemplos son de muestra.</div></footer>

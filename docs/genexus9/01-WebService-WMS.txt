@@ -1,0 +1,116 @@
+============================================================================
+ Web service del WMS para GeneXus 9
+============================================================================
+WSDL (pruebas):  http://172.16.71.200:4200/wms/api/erp/ws?wsdl
+En produccion cambia solo la direccion (servidor del WMS en Multi2).
+
+Importar en la KB:
+  Tools > Application Integration > WSDL Import
+  -> pegar la direccion del WSDL de arriba
+  -> GeneXus crea el External Object "WmsIntercambio" y los SDT de los datos.
+
+Los nombres exactos de los SDT los pone la importacion (a veces les agrega
+un prefijo). En los ejemplos se usan Movimiento, Documento, Renglon, Acuse,
+Resultado, Id: ajustar al nombre que haya creado GeneXus.
+
+
+----------------------------------------------------------------------------
+ Operaciones
+----------------------------------------------------------------------------
+ EnviarMovimientos(Clave, Movimientos)    -> Acuses, Error
+ ConsultarResultados(Clave)               -> Resultados, Error   (respaldo)
+ ConfirmarResultados(Clave, Ids)          -> Acuses, Error       (respaldo)
+ CancelarMovimientos(Clave, Ids)          -> Acuses, Error
+
+ Clave  = clave del intercambio (la da Sistemas; no va en el codigo fuente
+          compartido).
+ Error  = vacio si la llamada se atendio. Si trae texto, no se proceso nada
+          (clave incorrecta, intercambio apagado, envio vacio).
+ Acuses = uno por movimiento / id:
+          RECIBIDO   entro al WMS (en multiple, Mensaje dice el folio con el
+                     que se atiende en piso, ej. "REC-1001")
+          DUPLICADO  ese IdConsecutivo ya habia entrado (reenviar es seguro)
+          RECHAZADO  no entro; Mensaje dice por que
+          CONFIRMADO / CANCELADO  respuesta de confirmar / cancelar
+
+ Los resultados NO hay que pedirlos: el WMS los manda solo al web service del
+ ERP en cuanto se termina en piso (ver 03-Recibir-resultados.txt).
+ ConsultarResultados y ConfirmarResultados quedan de respaldo.
+
+
+----------------------------------------------------------------------------
+ Estructura de lo que se manda
+----------------------------------------------------------------------------
+ Movimiento
+   IdConsecutivo     N(10)   consecutivo GENERAL del ERP, no se repite nunca
+                             (no depende de la sucursal)
+   Sucursal          C(10)   donde se atiende: SMN18, BCE...
+   Tipo              C(10)   CHECKIN o CHECKOUT
+   FechaProgramada   DateTime  (opcional)
+   Usuario           C(30)
+   Observaciones     C(200)  (opcional)
+   Documentos        coleccion de Documento   (1 = individual, 2+ = multiple)
+     Folio           C(20)   pedido / traspaso
+     Contraparte     C(80)   proveedor o sucursal (opcional)
+     Renglones       coleccion de Renglon
+       NumRenglon    N(4)    1, 2, 3... dentro del documento
+       TipoProducto  C(20)   LLANTA, CAMARA, CORBATA, RIN, ACCESORIO, OTRO
+       Clave         C(20)
+       Mspn          C(30)   (opcional)
+       Descripcion   C(120)
+       Medida        C(30)   (opcional)
+       Cantidad      N(8)
+
+ Individual: un Movimiento con un Documento. En piso se coteja con su folio.
+ Multiple:   un Movimiento con varios Documentos (ej. un camion que trae 3
+             pedidos). En piso se cotejan, acomodan y marcan zona JUNTOS como
+             un solo documento "REC-<IdConsecutivo>" (check-out: "SAL-...").
+             El resultado regresa separado por pedido y renglon.
+ Varios movimientos se pueden mandar en una sola llamada (maximo 100).
+
+
+----------------------------------------------------------------------------
+ Ejemplo de la llamada (para probar con SoapUI o similar)
+----------------------------------------------------------------------------
+POST http://172.16.71.200:4200/wms/api/erp/ws
+Content-Type: text/xml; charset=utf-8
+
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+ <soap:Body>
+  <EnviarMovimientos xmlns="WMS">
+   <Clave>(clave)</Clave>
+   <Movimientos>
+    <Movimiento>
+     <IdConsecutivo>1001</IdConsecutivo>
+     <Sucursal>SMN18</Sucursal>
+     <Tipo>CHECKIN</Tipo>
+     <Usuario>COMPRAS01</Usuario>
+     <Documentos>
+      <Documento>
+       <Folio>PED-35292</Folio>
+       <Contraparte>Industrias Michelin</Contraparte>
+       <Renglones>
+        <Renglon><NumRenglon>1</NumRenglon><TipoProducto>LLANTA</TipoProducto><Clave>MPL-733</Clave><Descripcion>245/35R19 93Y PILOT SPORT CUP 2 XL</Descripcion><Cantidad>2</Cantidad></Renglon>
+       </Renglones>
+      </Documento>
+      <Documento>
+       <Folio>PED-35301</Folio>
+       <Contraparte>Industrias Michelin</Contraparte>
+       <Renglones>
+        <Renglon><NumRenglon>1</NumRenglon><TipoProducto>CAMARA</TipoProducto><Clave>CAM-1100</Clave><Descripcion>CAMARA 11R22.5 VALVULA TR78A</Descripcion><Cantidad>10</Cantidad></Renglon>
+       </Renglones>
+      </Documento>
+     </Documentos>
+    </Movimiento>
+   </Movimientos>
+  </EnviarMovimientos>
+ </soap:Body>
+</soap:Envelope>
+
+Respuesta:
+<soap:Envelope ...><soap:Body>
+ <EnviarMovimientosResponse xmlns="WMS">
+  <Acuses><Acuse><IdConsecutivo>1001</IdConsecutivo><Estado>RECIBIDO</Estado><Mensaje>En piso se atiende como REC-1001</Mensaje></Acuse></Acuses>
+  <Error></Error>
+ </EnviarMovimientosResponse>
+</soap:Body></soap:Envelope>

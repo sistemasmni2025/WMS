@@ -1,0 +1,156 @@
+<title>Auditoría de datos WMS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@500;700;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Reporte de una página: veredicto arriba, qué se comparó, tabla por sucursal, errores corregidos, alcance y cómo repetirlo */
+:root {
+  --bg: #f3f6fa; --panel: #ffffff; --fg: #0f1e3d; --muted: #56657d; --line: #d9e1ec;
+  --azul: #27509b; --azul-suave: #e6edf8; --ok: #12875a; --ok-suave: #e3f3ec; --aviso: #a86200; --aviso-suave: #fbf0df; --rojo: #c4281c;
+  --display: "Saira", "Segoe UI", system-ui, sans-serif; --body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d1626; --panel: #142036; --fg: #e8eef8; --muted: #9aa9c2; --line: #263552;
+  --azul: #7fa6ec; --azul-suave: #1c2c4c; --ok: #45c08c; --ok-suave: #143529; --aviso: #f0ad4e; --aviso-suave: #3a2b12; --rojo: #ff7b6e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0d1626; --panel: #142036; --fg: #e8eef8; --muted: #9aa9c2; --line: #263552;
+  --azul: #7fa6ec; --azul-suave: #1c2c4c; --ok: #45c08c; --ok-suave: #143529; --aviso: #f0ad4e; --aviso-suave: #3a2b12; --rojo: #ff7b6e; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--body); }
+.pag { max-width: 1080px; margin: 0 auto; padding-block: 32px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 28px }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.1 }
+h2 { font-size: 1.35rem; font-weight: 800 }
+p { margin: 0; max-width: 68ch }
+.num { font-variant-numeric: tabular-nums }
+.marca { display: inline-flex; align-items: center; gap: 8px; font: 700 .8rem var(--display); color: var(--azul); letter-spacing: .04em }
+.marca b { background: var(--azul); color: var(--panel); padding: 2px 7px; border-radius: 4px }
+.veredicto { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 28px; display: grid; gap: 18px }
+.veredicto h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 800 }
+.veredicto h1 span { color: var(--ok) }
+.sello { display: inline-flex; align-items: center; gap: 8px; background: var(--ok-suave); color: var(--ok); font-weight: 600; border-radius: 999px; padding: 4px 12px; width: fit-content }
+.sello::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok) }
+.cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0; border-top: 1px solid var(--line); padding-top: 18px }
+.cifras div { padding: 0 16px; border-left: 1px solid var(--line) }
+.cifras div:first-child { border-left: 0; padding-left: 0 }
+.cifras dt { color: var(--muted); font-size: .85rem }
+.cifras dd { margin: 0; font: 800 1.7rem var(--display); color: var(--azul) }
+.seccion { display: grid; gap: 14px }
+.sub { color: var(--muted) }
+.pruebas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px }
+.prueba { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; gap: 6px; min-width: 0 }
+.prueba h3 { font-size: 1.05rem; font-weight: 700; display: flex; justify-content: space-between; gap: 10px; align-items: baseline }
+.prueba h3 em { font-style: normal; font: 600 .8rem var(--body); color: var(--ok); white-space: nowrap }
+.prueba h3 em.aviso { color: var(--aviso) }
+.prueba p { color: var(--muted); font-size: .92rem }
+.tabla { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 14px }
+table { width: 100%; border-collapse: collapse; min-width: 760px; font-size: .92rem }
+th, td { padding: 10px 14px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; background: var(--azul-suave) }
+th:first-child, td:first-child { text-align: left }
+tr:last-child td { border-bottom: 0 }
+tfoot td { font-weight: 700; background: var(--azul-suave) }
+.ok { color: var(--ok); font-weight: 600 }
+.clave { font: 700 .78rem var(--display); background: var(--fg); color: var(--panel); padding: 1px 6px; border-radius: 4px; margin-right: 8px }
+.errores { display: grid; gap: 10px; counter-reset: e }
+.error { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px }
+.error::before { counter-increment: e; content: counter(e); grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; background: var(--aviso-suave); color: var(--aviso); display: grid; place-items: center; font: 800 .95rem var(--display) }
+.error h3 { font-size: 1.02rem; font-weight: 700 }
+.error p { color: var(--muted); font-size: .92rem }
+.error p b { color: var(--ok); font-weight: 600 }
+.alcance { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 6px 18px }
+.alcance li { padding: 10px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap }
+.alcance li:last-child { border-bottom: 0 }
+.alcance ul { list-style: none; margin: 0; padding: 0 }
+.alcance span:last-child { color: var(--muted); font-size: .9rem }
+pre { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow-x: auto; font: .85rem/1.7 ui-monospace, Consolas, monospace }
+footer { color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 16px }
+@media (max-width: 560px) { .cifras div { border-left: 0; padding: 6px 0 } .veredicto { padding: 20px } }
+</style>
+
+<main class="pag">
+  <section class="veredicto">
+    <span class="marca"><b>WMS</b> Multillantas Nieto</span>
+    <h1>Lo que muestra el WMS es lo que dice el ERP: <span>16 de 16 sucursales cuadran</span></h1>
+    <p class="sub">Auditoría del 24 de noviembre de 2026, 7:23 p. m. Cada dato del WMS se volvió a consultar en vivo en la base de su sucursal y se comparó uno por uno. Solo lectura: no se modificó nada en el ERP.</p>
+    <span class="sello">Sin diferencias en existencias, documentos ni pendientes</span>
+    <dl class="cifras">
+      <div><dt>Piezas comparadas</dt><dd class="num">208,688</dd></div>
+      <div><dt>Artículos con existencia</dt><dd class="num">8,574</dd></div>
+      <div><dt>Entradas y salidas</dt><dd class="num">1,074</dd></div>
+      <div><dt>Traspasos cruzados</dt><dd class="num">113</dd></div>
+    </dl>
+  </section>
+
+  <section class="seccion">
+    <h2>Qué se comparó</h2>
+    <div class="pruebas">
+      <article class="prueba"><h3>Existencia artículo por artículo <em>8,574 iguales</em></h3><p>La cantidad de cada artículo con existencia en el WMS contra la existencia del ERP en ese momento. También el total de piezas de cada sucursal.</p></article>
+      <article class="prueba"><h3>Entradas y salidas completas <em>1,074 iguales</em></h3><p>Cada pedido a proveedor y cada traspaso: que exista, que tenga el mismo estado y que todas sus partidas traigan las mismas piezas.</p></article>
+      <article class="prueba"><h3>Nada pendiente se queda fuera <em>16 de 16</em></h3><p>Los pedidos y traspasos por recibir que muestra el WMS son todos los que tiene abiertos el ERP en el periodo que se trabaja.</p></article>
+      <article class="prueba"><h3>Datos de cada artículo <em>640 iguales</em></h3><p>Muestra de 40 artículos por sucursal: descripción y MSPN iguales a los del catálogo del ERP.</p></article>
+      <article class="prueba"><h3>Tablero: llantas en existencia <em>16 de 16</em></h3><p>El conteo de llantas del Tablero contra la suma del ERP de los grupos que son llanta (auto, camión, agrícola, industrial, muevetierra y moto).</p></article>
+      <article class="prueba"><h3>Traspasos recibidos en destino <em class="aviso">111 iguales, 2 sin conexión</em></h3><p>El estado "recibido en la otra sucursal" contra la base de esa sucursal. En 2 casos Guadalajara y Tlalnepantla no respondieron en ese momento; no hubo ninguna diferencia.</p></article>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2>Resultado por sucursal</h2>
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Sucursal</th><th>Piezas WMS</th><th>Piezas ERP</th><th>Artículos</th><th>Documentos</th><th>Llantas en Tablero</th><th>Datos de</th><th>Resultado</th></tr></thead>
+        <tbody class="num">
+          <tr><td><span class="clave">CEL</span>Celaya</td><td>11,587</td><td>11,587</td><td>961</td><td>79</td><td>6,828</td><td>6:58 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">BCE</span>Bodega Celaya</td><td>9,497</td><td>9,497</td><td>437</td><td>54</td><td>8,644</td><td>6:58 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">QRO</span>Querétaro</td><td>12,486</td><td>12,486</td><td>1,079</td><td>98</td><td>8,166</td><td>6:58 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">SLP</span>San Luis Potosí</td><td>7,536</td><td>7,536</td><td>658</td><td>66</td><td>4,498</td><td>6:59 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">AGS</span>Aguascalientes</td><td>6,226</td><td>6,226</td><td>607</td><td>69</td><td>3,964</td><td>6:59 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">LEO</span>Bodega Central León</td><td>8,628</td><td>8,628</td><td>708</td><td>71</td><td>4,923</td><td>6:59 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">IRA</span>Irapuato</td><td>6,998</td><td>6,998</td><td>688</td><td>60</td><td>3,026</td><td>6:59 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">REN</span>Renovado</td><td>110,143.93</td><td>110,143.93</td><td>283</td><td>53</td><td>—</td><td>7:00 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">GDL</span>Guadalajara</td><td>9,940.5</td><td>9,940.5</td><td>940</td><td>96</td><td>8,454</td><td>7:00 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">MRT2</span>Bodega MRT 2</td><td>542</td><td>542</td><td>75</td><td>30</td><td>—</td><td>7:00 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">SIL</span>Silao</td><td>2,658.5</td><td>2,658.5</td><td>226</td><td>54</td><td>670</td><td>7:01 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">IRC</span>Irapuato Centro</td><td>1,417</td><td>1,417</td><td>124</td><td>51</td><td>277</td><td>7:01 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">TLA</span>Tlalnepantla</td><td>7,952</td><td>7,952</td><td>697</td><td>64</td><td>4,018</td><td>7:02 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">ALT</span>Altamira</td><td>4,357</td><td>4,357</td><td>350</td><td>80</td><td>1,792</td><td>7:03 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">VIGA</span>La Viga</td><td>7,714</td><td>7,714</td><td>659</td><td>96</td><td>4,142</td><td>7:04 p. m.</td><td class="ok">Cuadra</td></tr>
+          <tr><td><span class="clave">BALT</span>Bodega Altamira</td><td>1,005</td><td>1,005</td><td>82</td><td>53</td><td>712</td><td>7:04 p. m.</td><td class="ok">Cuadra</td></tr>
+        </tbody>
+        <tfoot class="num"><tr><td>16 sucursales</td><td>208,687.93</td><td>208,687.93</td><td>8,574</td><td>1,074</td><td>60,114</td><td></td><td class="ok">16 cuadran</td></tr></tfoot>
+      </table>
+    </div>
+    <p class="sub">Renovado y MRT 2 no tienen grupos de llanta nueva, por eso no tienen conteo de llantas en el Tablero. Las piezas con decimales son artículos que se venden por litro o por kilo.</p>
+  </section>
+
+  <section class="seccion">
+    <h2>Errores que encontró la auditoría y ya se corrigieron</h2>
+    <div class="errores">
+      <article class="error"><h3>Documentos grandes se veían incompletos</h3><p>La extracción tomaba como máximo 40 partidas por documento. El traspaso TRA-30259 a Guadalajara tiene 51 partidas y 321 piezas; el WMS mostraba 40 partidas y 277 piezas. <b>Corregido: ahora se traen todas las partidas.</b></p></article>
+      <article class="error"><h3>Cantidades con decimales se redondeaban</h3><p>Los artículos que se miden por litro o kilo (aceites, productos de Renovado) perdían la fracción: en Renovado había 85 artículos así. <b>Corregido: se conserva la cantidad exacta del ERP.</b></p></article>
+      <article class="error"><h3>Una sucursal sin conexión se quedaba con datos viejos sin avisar</h3><p>Tlalnepantla no respondió en una extracción y conservó datos de horas antes. <b>Corregido: cada sucursal guarda la hora exacta de sus datos, el WMS la muestra junto al selector de sucursal y la auditoría falla si los datos no son del día.</b></p></article>
+      <article class="error"><h3>El área de trabajo mostraba ocupación de ejemplo</h3><p>Racks y lotes enseñaban llantas, cantidades, DOT y porcentaje de ocupación generados para la demostración. <b>Corregido: con datos reales todas las ubicaciones aparecen vacías, que es la situación real hasta hacer el levantamiento con los Zebra.</b></p></article>
+    </div>
+  </section>
+
+  <section class="seccion">
+    <h2>Lo que el WMS no muestra a propósito</h2>
+    <p class="sub">Son decisiones de alcance, no errores. Si alguien pregunta por algo de esta lista, esta es la respuesta.</p>
+    <div class="alcance"><ul>
+      <li><span>Pedidos abiertos con más de 120 días</span><span class="num">248 en total, 83 de ellos en Tlalnepantla</span></li>
+      <li><span>Salidas</span><span>Las 20 más recientes de cada sucursal</span></li>
+      <li><span>Pedidos y traspasos ya recibidos</span><span>Los 20 pedidos y los 10 traspasos más recientes</span></li>
+      <li><span>Ubicación y DOT de cada pieza</span><span>Aún no existen: se capturan con los Zebra</span></li>
+      <li><span>Fotos de producto</span><span class="num">732 artículos con foto propia; el resto, imagen de referencia</span></li>
+      <li><span>Apartados (orden de venta y de surtido)</span><span>Están en la base de Nieto 360°, no en el ERP de sucursal</span></li>
+    </ul></div>
+  </section>
+
+  <section class="seccion">
+    <h2>Cómo repetirlo antes de la presentación</h2>
+    <p class="sub">Desde la carpeta Inventarios_Nieto/backend. Toma unos 20 minutos para las 16 sucursales y termina con el mismo resumen por sucursal.</p>
+    <pre>python ../../WMS/datos/extraer.py todas
+python ../../WMS/datos/complementos.py
+python ../../WMS/datos/auditoria.py</pre>
+  </section>
+
+  <footer>Detalle completo de esta auditoría: WMS/datos/auditoria/2026-11-24_192317_todas.json. Entre la extracción y la auditoría pasan algunos minutos; en sucursales con venta en ese rato puede aparecer una diferencia de pocas piezas, que se confirma volviendo a extraer y auditar esa sucursal.</footer>
+</main>

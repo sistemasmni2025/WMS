@@ -1,0 +1,152 @@
+============================================================================
+ Recibir los resultados del WMS - GeneXus 9  (paso 4: el WMS le avisa al ERP)
+============================================================================
+En cuanto se termina el cotejo (check-in) o se cierra el embarque (check-out),
+el WMS llama a este procedimiento del ERP expuesto como web service.
+Si no contesta o no confirma, el WMS reintenta solo (1, 2, 4... hasta cada
+60 minutos). Mientras no se confirme se vuelve a mandar, asi que si llega un
+IdConsecutivo que ya se aplico, NO aplicarlo dos veces y contestar CONFIRMADO.
+
+Lo que necesitamos de su lado, ya creado:
+  1. La direccion del web service (ej. http://servidor/KB/awmsrecibirresultados.aspx)
+  2. El namespace de la KB
+Con eso se configura el WMS (WMS_ERP_AVISO_URL y WMS_ERP_AVISO_NS) y empieza
+a mandar.
+
+Los resultados llegan como texto XML y se leen con FromXml() a estos SDT
+(nombres EXACTOS, porque el XML usa esos nombres).
+
+
+----------------------------------------------------------------------------
+ SDT WmsResultados          Collection   Item name: Resultado
+----------------------------------------------------------------------------
+   IdConsecutivo                   Numeric(10)
+   Sucursal                        Character(10)
+   Tipo                            Character(10)     CHECKIN o CHECKOUT
+   Estado                          Character(20)     TERMINADO o CON_DIFERENCIAS
+   FechaInicio                     DateTime
+   FechaFin                        DateTime
+   Atendio                         Character(30)     usuario de la Zebra
+   Documentos                      Collection   Item name: Documento
+     Folio                         Character(20)
+     Renglones                     Collection   Item name: Renglon
+       NumRenglon                  Numeric(4)
+       Clave                       Character(20)
+       CantidadEsperada            Numeric(8)
+       CantidadReal                Numeric(8)        en buen estado
+       Danadas                     Numeric(8)
+       Diferencia                  Numeric(8) Signed negativo = falto
+       Ubicacion                   Character(20)     lote/zona (check-in) o embarque
+       Nota                        Character(120)
+   Sobrantes                       Collection   Item name: Sobrante
+     (mismos campos que Renglon; llego o salio algo que no venia en
+      ningun documento, NumRenglon = 0)
+
+ Diferencia:  check-in  = lo que llego (buenas + danadas) - esperada
+              check-out = lo que subio al camion - esperada
+ En un movimiento multiple lo cotejado se reparte pedido por pedido en el
+ orden en que se mandaron.
+
+
+----------------------------------------------------------------------------
+ SDT WmsAcuses              Collection   Item name: Acuse
+----------------------------------------------------------------------------
+   IdConsecutivo                   Numeric(10)
+   Estado                          Character(20)     CONFIRMADO o RECHAZADO
+   Mensaje                         Character(200)
+
+
+############################################################################
+ WmsRecibirResultados
+   Propiedades: Main program = True
+                Call protocol = SOAP   (Expose as Web Service)
+############################################################################
+--- Rules ---
+Parm(in:&Clave, in:&Resultados, out:&Respuesta);
+
+--- Variables ---
+&Clave           VarChar(100)          // los nombres Clave, Resultados y Respuesta
+&Resultados      LongVarChar           // son los que manda y lee el WMS: no cambiarlos
+&Respuesta       LongVarChar
+&ClaveWms        VarChar(100)
+&Lista           WmsResultados
+&Resultado       WmsResultados.Resultado
+&Documento       WmsResultados.Resultado.Documento
+&Renglon         WmsResultados.Resultado.Documento.Renglon
+&Sobrante        WmsResultados.Resultado.Sobrante
+&Acuses          WmsAcuses
+&Acuse           WmsAcuses.Acuse
+&i               Numeric(4)
+&j               Numeric(4)
+&k               Numeric(4)
+
+--- Source ---
+Call(PrcWmsConfig, &ClaveWms)
+&Lista.FromXml(&Resultados)
+
+For &i = 1 To &Lista.Count
+    &Resultado = &Lista.Item(&i)
+    &Acuse = new()
+    &Acuse.IdConsecutivo = &Resultado.IdConsecutivo
+
+    If &Clave <> &ClaveWms
+        &Acuse.Estado  = 'RECHAZADO'
+        &Acuse.Mensaje = 'Clave incorrecta'
+    Else
+        // Si ya se aplico este IdConsecutivo, solo contestar CONFIRMADO
+        // &Resultado.Tipo, &Resultado.Estado, &Resultado.FechaFin, &Resultado.Atendio
+        For &j = 1 To &Resultado.Documentos.Count
+            &Documento = &Resultado.Documentos.Item(&j)
+            // &Documento.Folio = pedido / traspaso
+            For &k = 1 To &Documento.Renglones.Count
+                &Renglon = &Documento.Renglones.Item(&k)
+                // Aplicar en el ERP:
+                // &Renglon.NumRenglon, &Renglon.Clave, &Renglon.CantidadEsperada,
+                // &Renglon.CantidadReal, &Renglon.Danadas, &Renglon.Diferencia,
+                // &Renglon.Ubicacion, &Renglon.Nota
+            EndFor
+        EndFor
+        For &j = 1 To &Resultado.Sobrantes.Count
+            &Sobrante = &Resultado.Sobrantes.Item(&j)
+            // llego o salio sin venir en ningun documento
+        EndFor
+
+        &Acuse.Estado = 'CONFIRMADO'
+        // Si no se pudo aplicar: &Acuse.Estado = 'RECHAZADO' y &Acuse.Mensaje = motivo
+        //                        (el WMS lo vuelve a mandar mas tarde)
+    EndIf
+    &Acuses.Add(&Acuse)
+EndFor
+
+&Respuesta = &Acuses.ToXml()
+
+
+----------------------------------------------------------------------------
+ Lo que manda el WMS (asi llega &Resultados, ya como texto)
+----------------------------------------------------------------------------
+<WmsResultados xmlns="(namespace de la KB)">
+  <Resultado>
+    <IdConsecutivo>1001</IdConsecutivo>
+    <Sucursal>SMN18</Sucursal>
+    <Tipo>CHECKIN</Tipo>
+    <Estado>CON_DIFERENCIAS</Estado>
+    <FechaInicio>2026-12-03T09:12:40</FechaInicio>
+    <FechaFin>2026-12-03T09:31:05</FechaFin>
+    <Atendio>ALMACEN03</Atendio>
+    <Documentos>
+      <Documento>
+        <Folio>PED-35292</Folio>
+        <Renglones>
+          <Renglon><NumRenglon>1</NumRenglon><Clave>MPL-733</Clave><CantidadEsperada>2</CantidadEsperada><CantidadReal>2</CantidadReal><Danadas>0</Danadas><Diferencia>0</Diferencia><Ubicacion>BCE-A-03</Ubicacion><Nota></Nota></Renglon>
+        </Renglones>
+      </Documento>
+      <Documento>
+        <Folio>PED-35301</Folio>
+        <Renglones>
+          <Renglon><NumRenglon>1</NumRenglon><Clave>CAM-1100</Clave><CantidadEsperada>10</CantidadEsperada><CantidadReal>8</CantidadReal><Danadas>1</Danadas><Diferencia>-1</Diferencia><Ubicacion>BCE-ESP-CAM</Ubicacion><Nota>Danadas: Valvula rota. Falto en el camion</Nota></Renglon>
+        </Renglones>
+      </Documento>
+    </Documentos>
+    <Sobrantes></Sobrantes>
+  </Resultado>
+</WmsResultados>
