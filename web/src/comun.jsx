@@ -104,7 +104,7 @@ const pila = []
 const anotar = () => { const h = location.hash || '#/tablero'; if (pila.at(-1) !== h) pila.push(h); if (pila.length > 50) pila.shift() }
 anotar()
 addEventListener('hashchange', anotar)
-const NOMBRES = { tablero: 'Almacén virtual', agenda: 'Agenda de trabajo', bodega: 'Área de trabajo', entradas: 'Entradas', salidas: 'Salidas', inventario: 'Inventario', traspasos: 'Traslados y Traspasos', etiquetas: 'Etiquetas' }
+const NOMBRES = { tablero: 'Almacén virtual', agenda: 'Agenda de trabajo', bodega: 'Área de trabajo', entradas: 'Entradas', salidas: 'Salidas', inventario: 'Inventario', traspasos: 'Traslados y Traspasos', etiquetas: 'Etiquetas', carrusel: 'Carrusel' }
 const nombreRuta = (h) => { const [sec, f] = h.replace(/^#\/?/, '').split('/'); return f ? decodeURIComponent(f).replace(/^[se]-/, '') : NOMBRES[sec] || 'Regresar' }
 
 export function Regresar({ porDefecto, texto, className = 'mb-3' }) {

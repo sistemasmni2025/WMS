@@ -3,7 +3,7 @@ import logoNieto from './assets/logo_nieto.png'
 import logoN from './assets/logo_n.png'
 import { Confirmador } from './confirmar'
 import { RelojLateral } from './reloj'
-import { Boxes, ArrowLeftRight, Search, CalendarDays, Truck, Menu, X, ChevronsUpDown, Check } from 'lucide-react'
+import { Boxes, ArrowLeftRight, Search, CalendarDays, Truck, Menu, X, ChevronsUpDown, Check, Orbit } from 'lucide-react'
 import { ENTRADAS, SALIDAS, SUCURSAL, USUARIO, HAY_REALES, cambiarSucursal, SUCURSALES_REALES } from './data'
 import Tablero from './screens/Tablero'
 import Documentos from './screens/Documentos'
@@ -13,6 +13,7 @@ import Bodega from './screens/Bodega'
 import Traspasos, { SeguimientoTraspaso } from './screens/Traspasos'
 import Etiquetas from './screens/Etiquetas'
 import Agenda from './screens/Agenda'
+import Carrusel from './screens/Carrusel'
 
 const NAV = [
   { ruta: 'tablero', txt: 'Almacén virtual', icono: Boxes, tambien: ['conteos', 'bodega', 'etiquetas'] }, // lienzo 3D, levantamiento y conteos
@@ -20,6 +21,7 @@ const NAV = [
   { ruta: 'entradas', txt: 'Movimientos', icono: ArrowLeftRight, tambien: ['salidas'] }, // entradas y salidas en pestañas
   { ruta: 'inventario', txt: 'Inventario', icono: Search },
   { ruta: 'traspasos', txt: 'Traslados y Traspasos', icono: Truck },
+  { ruta: 'carrusel', txt: 'Carrusel', icono: Orbit }, // existencia de toda la red y cuándo llega (fase 1: consulta)
 ]
 const BARRA_MOVIL = ['tablero', 'agenda', 'entradas', 'inventario']
 
@@ -106,6 +108,7 @@ export default function App() {
   else if (seccion === 'bodega') pantalla = <Bodega />
   else if (seccion === 'etiquetas') pantalla = <Etiquetas />
   else if (seccion === 'agenda') pantalla = <Agenda />
+  else if (seccion === 'carrusel') pantalla = <Carrusel />
   else if (seccion === 'traspasos') pantalla = folio ? <SeguimientoTraspaso key={folio} clave={folio} /> : <Traspasos />
   else pantalla = <Tablero docs={docs} />
   const completa = seccion === 'bodega' // el área de trabajo usa toda la pantalla

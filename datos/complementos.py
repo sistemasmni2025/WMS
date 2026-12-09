@@ -18,7 +18,7 @@ FOTOS = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('TIRES_DIR', 'C:/Us
 LADO = 320
 
 archivos = {k: json.load(open(f, encoding='utf-8')) for f in glob.glob(os.path.join(REALES, '*.json'))
-            if (k := os.path.basename(f)[:-5]) not in ('indice', 'fotos')}
+            if (k := os.path.basename(f)[:-5]) not in ('indice', 'fotos', 'viajes', 'red')}
 
 # 0. Marcas: las que quedaron como clave ("Hn", "Ti") pasan a su nombre (misma regla que extraer.py)
 for d in archivos.values():
@@ -109,3 +109,17 @@ for f in os.listdir(SALIDA):  # miniaturas que ya no corresponden a ningún art�
     if f.endswith('.webp') and f[:-5] not in hechas:
         os.remove(os.path.join(SALIDA, f))
 print('fotos:', len(hechas), 'de', len(pendientes))
+
+# 3. Catálogo de la red para el carrusel: cada llanta con existencia en alguna sucursal, con su existencia por sucursal.
+#    Así se encuentra aunque la sucursal elegida no la tenga. Solo llantas (accesorios y consumibles no se piden entre sucursales).
+catalogo = {}
+for suc, d in archivos.items():
+    for e in d['existencias']:
+        a = d['articulos'].get(e['clave'])
+        if not a or not a.get('llanta') or not any(n > 0 for n in e['red'].values()):
+            continue
+        if e['clave'] not in catalogo or (a.get('foto') and not catalogo[e['clave']].get('foto')):
+            catalogo[e['clave']] = {**{k: a[k] for k in ('clave', 'desc', 'medida', 'rin', 'marca', 'clase', 'tipo', 'mspn', 'foto') if a.get(k) is not None},
+                                    'red': {s: n for s, n in e['red'].items() if n > 0}}
+json.dump(list(catalogo.values()), open(os.path.join(REALES, 'red.json'), 'w', encoding='utf-8'), ensure_ascii=False, default=str)
+print('catálogo de la red:', len(catalogo), 'llantas')

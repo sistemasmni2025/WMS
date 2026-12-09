@@ -1,5 +1,5 @@
 # Renueva los datos reales del prototipo sin que la página vea nunca un archivo a medias.
-# 1) copia web/public/reales a una carpeta de preparación, 2) corre extraer.py todas y complementos.py sobre esa copia
+# 1) copia web/public/reales a una carpeta de preparación, 2) corre extraer.py todas, complementos.py y viajes.py sobre esa copia
 # (solo lectura en el ERP), 3) si todo terminó, reemplaza cada archivo publicado de golpe (os.replace).
 # Lo corre la tarea programada "WMS - actualizar datos"; también se puede correr a mano:  python actualizar.py
 # Bitácora: WMS/datos/actualizar.log
@@ -42,6 +42,7 @@ def principal():
         shutil.copytree(PUBLICO, PREPARA)  # si una sucursal no responde, conserva su archivo anterior
         correr('extraer.py', 'todas')
         correr('complementos.py')
+        correr('viajes.py')  # rutas reales entre sucursales para el carrusel
         nuevos = sorted(f for f in os.listdir(PREPARA) if f.endswith('.json'))
         for f in sorted(nuevos, key=lambda f: f == 'indice.json'):  # el índice al final
             os.replace(os.path.join(PREPARA, f), os.path.join(PUBLICO, f))

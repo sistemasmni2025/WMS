@@ -269,3 +269,8 @@ button, a, [role="button"] { cursor: pointer; }
   box-shadow: 0 14px 22px -16px rgba(15, 30, 61, .55); transform: rotate(.5deg); }
 .nota-pendientes::before { content: ''; position: absolute; top: -11px; left: 50%; width: 96px; height: 24px; transform: translateX(-50%) rotate(-2deg); background: rgba(39, 80, 155, .28); }
 .etiqueta-dia.vencida { outline: 2px dashed #E32323; outline-offset: -1px; }
+
+/* Nombres de sucursal en el mapa del carrusel */
+.leaflet-tooltip.tip-red { font: 700 12px/1.2 "Saira", system-ui; color: #0f1e3d; background: #fff; border: 2px solid #27509b; border-radius: 8px; padding: 1px 7px; box-shadow: 0 4px 10px -4px rgba(15,30,61,.45); }
+.leaflet-tooltip.tip-destino { background: #fce500; border-color: #0f1e3d; }
+.leaflet-tooltip.tip-red::before { display: none; }

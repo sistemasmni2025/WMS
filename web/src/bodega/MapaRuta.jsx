@@ -53,7 +53,7 @@ export function decodificar(txt, prec = 6) {
 }
 console.assert(JSON.stringify(decodificar('_p~iF~ps|U_ulLnnqC_mqNvxq`@', 5)) === JSON.stringify([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]), 'polyline')
 
-const ruta = (puntos, tolls, signal) => fetch(`${VALHALLA}?json=${encodeURIComponent(JSON.stringify({
+export const ruta = (puntos, tolls, signal) => fetch(`${VALHALLA}?json=${encodeURIComponent(JSON.stringify({
   locations: puntos.map(([lat, lon]) => ({ lat, lon })), costing: 'truck', costing_options: { truck: { use_tolls: tolls } }, units: 'kilometers', directions_type: 'none',
 }))}`, { signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('sin ruta')))).then((j) => {
   const legs = j.trip?.legs || []
@@ -61,7 +61,7 @@ const ruta = (puntos, tolls, signal) => fetch(`${VALHALLA}?json=${encodeURICompo
   return { coords: legs.flatMap((l) => decodificar(l.shape)), km: j.trip.summary.length, horas: j.trip.summary.time / 3600, peaje: j.trip.summary.has_toll }
 })
 
-const tiempo = (h) => (h == null ? '' : h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`)
+export const tiempo = (h) => (h == null ? '' : h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`)
 
 export default function MapaRuta({ origen, destino, escala, etapa, posiciones }) {
   const caja = useRef(null), ref = useRef({})
