@@ -5,7 +5,7 @@ import { Search, X, ChevronLeft, Crosshair, Route, MapPin, Package, Globe2, Traf
 import { SUCURSAL, SUCURSALES_REALES } from '../data'
 import { coordSuc } from '../carrusel'
 import { coordenadas } from './Traspasos'
-import { ruta, tiempo } from '../bodega/MapaRuta'
+import { ruta, tiempo, ajustarACalle } from '../bodega/MapaRuta'
 import { situacion, estadoUnidad, visto, COLOR, sucursalDeUnidad, km, anda, vehiculoDe, tramo, motor, velocidadDe } from '../gps'
 
 // Módulo GPS: dónde está cada unidad en este momento. Búsqueda por nombre, modelo o placa; al elegir una se sigue en vivo.
@@ -18,7 +18,7 @@ const FILTROS = [['todas', 'Todas'], ['en', 'En movimiento'], ['encendida', 'Par
 export const camionSvg = (t) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`
 
 // Última posición de todas las unidades; se vuelve a pedir cada minuto
-export function useFlota(cada = 60e3) {
+export function useFlota(cada = 30e3) { // el servidor consulta cada minuto; andando, el GPS manda cada 2 min
   const [flota, setFlota] = useState([])
   useEffect(() => {
     let vivo = true
@@ -102,7 +102,7 @@ export default function Gps({ elegida }) {
 
   return (
     <div className="relative flex flex-col gap-4 lg:block lg:h-[calc(100vh-4.5rem)] lg:rounded-2xl lg:overflow-hidden lg:border lg:border-linea">
-      <MapaGps unidades={lista} sel={sel} recorrido={verRecorrido ? recorrido : []} seguir={seguir} onElegir={elegir} onMover={() => setSeguir(false)}
+      <MapaGps unidades={lista} sel={sel} recorrido={verRecorrido ? recorrido : []} previa={recorrido.at(-2)} seguir={seguir} onElegir={elegir} onMover={() => setSeguir(false)}
         destino={destino} camino={camino} onCamino={setCamino} enfoque={enfoque} />
       <section className="flex flex-col min-h-0 bg-white rounded-2xl border border-linea overflow-hidden lg:absolute lg:left-3 lg:top-3 lg:bottom-3 lg:w-[370px] lg:bg-white/95 lg:backdrop-blur lg:shadow-2xl lg:shadow-black/30 lg:border-white/60 z-10">
         {sel ? <Detalle u={sel} recorrido={recorrido} destino={destino} camino={camino} enfocar={(k) => { setEnfoque({ k, n: Date.now() }); setSeguir(k === 'unidad') }} seguir={seguir} setSeguir={setSeguir} verRecorrido={verRecorrido} setVerRecorrido={setVerRecorrido} volver={() => elegir(null)} /> : (
@@ -167,7 +167,7 @@ function Detalle({ u, recorrido, destino, camino, enfocar, seguir, setSeguir, ve
   const recorridoKm = recorrido.reduce((t, p, i) => (i ? t + km(recorrido[i - 1], p) : 0), 0)
   const datos = [
     ['Velocidad', s === 'sinsenal' ? '—' : `${fmt(velocidadDe(u))} km/h`],
-    ['Motor', motor(u) == null ? 'Sin dato' : motor(u) ? 'Encendido' : 'Apagado'],
+    ['Motor', s === 'sinsenal' ? '—' : motor(u) == null ? 'Sin dato' : motor(u) ? 'Encendido' : 'Apagado'],
     ['Última señal', visto(u)],
     ['Kilometraje', u.km != null ? `${fmt(u.km)} km` : 'Sin dato'],
     ['Hoy recorrió', recorrido.length > 1 ? `${fmt(recorridoKm)} km aprox.` : 'Sin recorrido'],
@@ -239,6 +239,20 @@ const ORIGEN = typeof location !== 'undefined' ? location.origin : ''
 const RUMBOS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste']
 const rumboTxt = (g) => (g == null ? '' : RUMBOS[Math.round(((g % 360) + 360) % 360 / 45) % 8])
 const lado = (u) => [u.lng, u.lat]
+// Camino con su largo acumulado, y el punto a una fracción de él (para caminar a velocidad pareja por las calles)
+function medir(pts) {
+  const acum = [0]
+  for (let i = 1; i < pts.length; i++) acum.push(acum[i - 1] + km({ lng: pts[i - 1][0], lat: pts[i - 1][1] }, { lng: pts[i][0], lat: pts[i][1] }))
+  return { pts, acum, largo: acum.at(-1) }
+}
+function puntoEn({ pts, acum, largo }, f) {
+  const d = largo * f
+  let i = 1
+  while (i < pts.length - 1 && acum[i] < d) i++
+  const t = acum[i] > acum[i - 1] ? Math.min(1, Math.max(0, (d - acum[i - 1]) / (acum[i] - acum[i - 1]))) : 1
+  return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t]
+}
+console.assert(JSON.stringify(puntoEn(medir([[0, 0], [0, 1], [0, 2]]), 0.5)) === JSON.stringify([0, 1]) && puntoEn(medir([[0, 0], [0, 1]]), 1)[1] === 1, 'punto en el camino')
 
 function estilo(satelite) {
   const api = `${ORIGEN}${BASE}api/mapa`
@@ -279,7 +293,7 @@ function pintarUnidad(el, u, elegida) {
   el.setAttribute('aria-label', `${u.nombre}: ${estadoUnidad(u)}`)
 }
 
-function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino, camino, onCamino, enfoque }) {
+function MapaGps({ unidades, sel, recorrido, previa, seguir, onElegir, onMover, destino, camino, onCamino, enfoque }) {
   const caja = useRef(null), ref = useRef({ marcas: new Map() }), cb = useRef({})
   cb.current = { onElegir, onMover, seguir, recorrido, selId: sel?.unidad }
   // Avance suave: cada marcador camina de donde está a su nueva posición. La elegida tarda lo mismo que tardó su señal
@@ -295,7 +309,7 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino,
     ref.current.raf = 0
     const { m } = ref.current
     for (const [id, x] of anim.current) {
-      const f = Math.min(1, (t - x.t0) / x.dur), p = [x.de[0] + (x.a[0] - x.de[0]) * f, x.de[1] + (x.a[1] - x.de[1]) * f]
+      const f = Math.min(1, (t - x.t0) / x.dur), p = x.calle ? puntoEn(x.calle, f) : [x.de[0] + (x.a[0] - x.de[0]) * f, x.de[1] + (x.a[1] - x.de[1]) * f]
       x.mk.setLngLat(p)
       if (id === cb.current.selId) {
         if (cb.current.seguir && !m.isMoving() && m.getZoom() > 10) m.jumpTo({ center: p })
@@ -305,11 +319,21 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino,
     }
     if (anim.current.size) ref.current.raf = requestAnimationFrame(cuadro)
   }
-  const mover = (id, mk, a, dur) => {
-    const d = mk.getLngLat()
+  // calle: el camino por calles entre las dos señales ([lng, lat]); sin él, en línea recta
+  const mover = (id, mk, a, dur, calle) => {
+    const d = mk.getLngLat(), de = [d.lng, d.lat]
+    if (calle) a = calle.at(-1)
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { anim.current.delete(id); return mk.setLngLat(a) }
-    anim.current.set(id, { mk, de: [d.lng, d.lat], a, t0: performance.now(), dur })
+    anim.current.set(id, { mk, de, a, t0: performance.now(), dur, calle: calle && medir([de, ...calle]) })
     if (!ref.current.raf) ref.current.raf = requestAnimationFrame(cuadro)
+  }
+  // La elegida, si va andando, camina por las calles por donde pasó entre su señal anterior y la nueva (no encima de las casas)
+  const porCalle = (id, mk, de, a, dur) => {
+    ref.current.calle?.abort()
+    const ctl = (ref.current.calle = new AbortController()), recta = km({ lng: de[0], lat: de[1] }, { lng: a[0], lat: a[1] })
+    ajustarACalle([[de[1], de[0]], [a[1], a[0]]], ctl.signal)
+      .then(({ coords, km: largo }) => { if (largo > recta * 2.5 + 0.3) throw new Error('rodeo'); mover(id, mk, a, dur, coords.map(([la, ln]) => [ln, la])) }) // un rodeo largo es un mal ajuste
+      .catch(() => { if (!ctl.signal.aborted) mover(id, mk, a, dur) })
   }
   const [listo, setListo] = useState(false)
   const [satelite, setSatelite] = useState(true)
@@ -374,13 +398,29 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino,
       el.dataset.pop = `<b>${esc(v.nombre)}</b><br>${esc(estadoUnidad(v))}${v.lleva?.length ? `<br>Lleva ${esc(v.lleva.map((x) => x.folio).join(', '))}` : ''}`
       pintarUnidad(el, v, elegida)
       const a = lado(v)
-      if (mk.destino && (mk.destino[0] !== a[0] || mk.destino[1] !== a[1])) mover(u.unidad, mk, a, elegida && anda(v) ? tramo(mk.ts, v.ts) : 2500) // si ya se detuvo, llega rápido a donde paró: no se ve andando mientras dice detenida
+      if (mk.destino && (mk.destino[0] !== a[0] || mk.destino[1] !== a[1])) {
+        if (elegida && anda(v)) porCalle(u.unidad, mk, mk.destino, a, tramo(mk.ts, v.ts))
+        else mover(u.unidad, mk, a, 2500) // si ya se detuvo, llega rápido a donde paró: no se ve andando mientras dice detenida
+      }
       else if (!anim.current.has(u.unidad)) mk.setLngLat(mk.destino ? mk.getLngLat() : a) // pintarUnidad reescribe el estilo y borra la posición: se vuelve a aplicar
       mk.destino = a; mk.ts = v.ts
     }
     if (sel && !vivos.has(sel.unidad)) vivos.add(sel.unidad) // la elegida aunque el filtro la oculte
     for (const [id, mk] of marcas) if (!vivos.has(id)) { mk.remove(); marcas.delete(id) }
   }, [unidades, sel])
+
+  // Al elegirla andando, su posición va sobre la calle: el final del tramo por calles desde su señal anterior
+  const calleIni = useRef('')
+  useEffect(() => {
+    const mk = sel && ref.current.marcas.get(sel.unidad), k = `${sel?.unidad}|${sel?.ts}`
+    if (!listo || !mk || !previa || !anda(sel) || calleIni.current === k || anim.current.has(sel.unidad)) return
+    calleIni.current = k
+    const ctl = new AbortController(), id = sel.unidad, a = lado(sel)
+    ajustarACalle([[previa.lat, previa.lng], [a[1], a[0]]], ctl.signal)
+      .then(({ coords }) => { const [la, ln] = coords.at(-1); if (km({ lat: la, lng: ln }, sel) < 0.08 && !anim.current.has(id)) mover(id, mk, [ln, la], 600) }) // solo un ajuste chico, al lado
+      .catch(() => {})
+    return () => ctl.abort()
+  }, [listo, sel?.unidad, sel?.ts, previa?.ts])
 
   // Llegada: del globo a la flota (una sola vez); al regresar a la lista, vista de todas
   const id = sel?.unidad, primera = useRef(true)
@@ -473,7 +513,7 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino,
           </div>
           <div className="px-4 py-2 border-r border-white/15">
             <div className="text-[11px] text-white/60 whitespace-nowrap">{anda(sel) && sel.rumbo != null ? 'Va hacia el' : 'Situación'}</div>
-            <div className={`font-bold text-lg leading-tight capitalize-first ${anda(sel) ? 'text-[#5BE08F]' : ''}`}>{anda(sel) ? (sel.rumbo != null ? rumboTxt(sel.rumbo) : 'En movimiento') : 'Detenida'}</div>
+            <div className={`font-bold text-lg leading-tight capitalize-first ${anda(sel) ? 'text-[#5BE08F]' : ''}`}>{anda(sel) ? (sel.rumbo != null ? rumboTxt(sel.rumbo) : 'En movimiento') : situacion(sel) === 'sinsenal' ? 'Sin señal' : 'Detenida'}</div>
           </div>
           {destino && camino && camino.km >= 1 && (
             <div className="px-4 py-2 border-r border-white/15">
@@ -483,7 +523,7 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino,
           )}
           <div className="px-4 py-2">
             <div className="text-[11px] text-white/60">Motor</div>
-            <div className={`font-bold text-lg leading-tight ${motor(sel) ? 'text-[#5BE08F]' : motor(sel) === false ? 'text-[#FF6B6B]' : ''}`}>{motor(sel) == null ? '—' : motor(sel) ? 'Encendido' : 'Apagado'}</div>
+            <div className={`font-bold text-lg leading-tight ${situacion(sel) === 'sinsenal' ? '' : motor(sel) ? 'text-[#5BE08F]' : motor(sel) === false ? 'text-[#FF6B6B]' : ''}`}>{motor(sel) == null || situacion(sel) === 'sinsenal' ? '—' : motor(sel) ? 'Encendido' : 'Apagado'}</div>
           </div>
         </div>
       )}

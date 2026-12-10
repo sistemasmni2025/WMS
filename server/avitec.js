@@ -1,4 +1,4 @@
-// GPS de las unidades desde AVITEC (solo lectura). Cada 10 minutos una sola consulta trae la última posición de todas las unidades.
+// GPS de las unidades desde AVITEC (solo lectura). Cada minuto una sola consulta trae la última posición de todas las unidades.
 // Usuario y contraseña en server/.env como AVITEC_USER y AVITEC_PASS; sin ellos no se consulta nada. Nunca se escriben en el registro.
 import { db } from './db.js'
 import { datosDe, sucursales, lugar } from './datos.js'
@@ -101,7 +101,7 @@ export async function consultarUnidad(unidad) {
 
 export function iniciarAvitec() {
   if (!process.env.AVITEC_USER || !process.env.AVITEC_PASS) return
-  const min = Math.max(1, Number(process.env.AVITEC_MINUTOS) || 10)
+  const min = Math.max(1, Number(process.env.AVITEC_MINUTOS) || 1) // andando, el GPS manda cada 2 min
   setTimeout(() => consultar(), 5e3).unref()
   setInterval(() => consultar(), min * 60e3).unref()
 }

@@ -96,6 +96,11 @@ test('en movimiento por velocidad o por avance entre señales; si anda, motor en
   assert.equal(motor(parada), false)
   assert.equal(motor({ velocidad: 0, encendida: null, ts: ahora }), null)
   assert.equal(anda({ velocidad: 80, ts: '2020-01-01 10:00:00' }), false) // señal vieja
+  const { sinSenal, situacion } = await import('../web/src/gps.js')
+  const hace = (m) => new Date(Date.now() - m * 60e3).toLocaleString('sv-SE')
+  assert.equal(situacion({ velocidad: 109, encendida: 1, ts: hace(21) }), 'sinsenal') // iba andando y dejó de mandar: sin cobertura
+  assert.equal(situacion({ velocidad: 109, encendida: 1, ts: hace(2) }), 'en')
+  assert.equal(sinSenal({ velocidad: 0, encendida: 0, ts: hace(50) }), false) // parada manda cada hora: es normal
 })
 
 test('avances: km/h entre las dos últimas señales de cada unidad', async () => {

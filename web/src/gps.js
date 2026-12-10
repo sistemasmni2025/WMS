@@ -15,10 +15,14 @@ export function tramo(tsAntes, tsAhora) {
   const s = (fechaGps(tsAhora) - fechaGps(tsAntes)) / 1000
   return (Number.isFinite(s) && s > 0 ? Math.min(150, Math.max(3, s)) : 3) * 1000
 }
-export const sinSenal = (u) => minutosDesde(u.ts) >= 1440
-// En movimiento si la señal marca 5 km/h o más (de hace menos de 30 min). Si marca menos, solo si es un alto en el camino: venía andando,
-// avanzó a 10 km/h o más entre sus dos últimas señales (avance, lo calcula el servidor), no dice motor apagado y la señal es reciente
-export const anda = (u) => minutosDesde(u.ts) < 30 && ((u.velocidad || 0) >= 5 || ((u.avance || 0) >= 10 && u.encendida !== 0 && minutosDesde(u.ts) < 15))
+// Andando, el GPS manda señal cada 2 min (medido); parado, cada hora. Si iba andando y lleva 6 min o más sin mandar, perdió la señal
+// (zona sin cobertura, equipo apagado): ya no se puede decir que va en movimiento ni dónde está ahora
+const ibaAndando = (u) => (u.velocidad || 0) >= 5 || (u.avance || 0) >= 10
+export const SIN_SENAL_ANDANDO = 6
+export const sinSenal = (u) => minutosDesde(u.ts) >= 1440 || (ibaAndando(u) && minutosDesde(u.ts) >= SIN_SENAL_ANDANDO)
+// En movimiento si la señal es reciente y marca 5 km/h o más. Si marca menos, solo si es un alto en el camino: venía andando,
+// avanzó a 10 km/h o más entre sus dos últimas señales (avance, lo calcula el servidor) y no dice motor apagado
+export const anda = (u) => minutosDesde(u.ts) < SIN_SENAL_ANDANDO && ((u.velocidad || 0) >= 5 || ((u.avance || 0) >= 10 && u.encendida !== 0))
 // Si se mueve, el motor va encendido aunque el GPS diga otra cosa (en varias unidades el dato de encendido no es confiable)
 export const motor = (u) => (anda(u) ? true : u.encendida == null ? null : !!u.encendida)
 // Velocidad para mostrar: la del instante, o la promedio si la del instante dice parado pero viene avanzando
@@ -33,7 +37,7 @@ export function visto(u) {
     : `Sin señal desde el ${fechaGps(u.ts).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}`
 }
 export function estadoUnidad(u) {
-  if (sinSenal(u)) return visto(u)
+  if (sinSenal(u)) return minutosDesde(u.ts) < 1440 ? `Sin señal ${visto(u)}, iba a ${Math.round(Math.max(u.velocidad || 0, u.avance || 0))} km/h` : visto(u)
   return `${anda(u) ? `A ${velocidadDe(u)} km/h` : u.encendida ? 'Parada, motor encendido' : 'Apagada'}, ${visto(u)}`
 }
 // Sucursal a la que pertenece por el inicio de su nombre (CEL-…, QRO-…)

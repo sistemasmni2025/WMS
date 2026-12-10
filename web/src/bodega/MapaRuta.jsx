@@ -63,6 +63,15 @@ export const ruta = (puntos, tolls, signal) => fetch(`${VALHALLA}?json=${encodeU
   return { coords: legs.flatMap((l) => decodificar(l.shape)), km: j.trip.summary.length, horas: j.trip.summary.time / 3600, peaje: j.trip.summary.has_toll }
 })
 
+// Por qué calles pasó entre dos señales del GPS (map matching): en ciudad el GPS se desvía 10 a 30 m y en línea recta cruza manzanas
+export const ajustarACalle = (puntos, signal) => fetch(`${VALHALLA.replace(/route$/, 'trace_route')}?json=${encodeURIComponent(JSON.stringify({
+  shape: puntos.map(([lat, lon]) => ({ lat, lon })), costing: 'auto', shape_match: 'map_snap', directions_type: 'none',
+}))}`, { signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error('sin calle')))).then((j) => {
+  const coords = (j.trip?.legs || []).flatMap((l) => decodificar(l.shape))
+  if (coords.length < 2) throw new Error('sin calle')
+  return { coords, km: j.trip.summary.length }
+})
+
 export const tiempo = (h) => (h == null ? '' : h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`)
 
 // unidad: la unidad que lo lleva, con su última señal (se actualiza sola cada 30 s); se mueve suave de una señal a la siguiente
