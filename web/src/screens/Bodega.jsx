@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Sparkles, Undo2, Redo2, Route, ArrowLeft, ChevronRight, Plus, Minus, PanelRightOpen, X, Columns3, Rows3, SquareDashed, DoorOpen, RectangleHorizontal, Square, Copy, RotateCw, Trash2, AlertTriangle, Lock, PencilRuler, Box, Map, Check, PackagePlus, ArrowRightLeft, ClipboardCheck, MoveHorizontal, Layers, MousePointer2, Tag } from 'lucide-react'
+import { Sparkles, Undo2, Redo2, Route, ChevronRight, Plus, Minus, PanelRightOpen, X, Columns3, Rows3, SquareDashed, DoorOpen, RectangleHorizontal, Square, Copy, RotateCw, Trash2, AlertTriangle, Lock, PencilRuler, Box, Map, Check, PackagePlus, ArrowRightLeft, ClipboardCheck, MoveHorizontal, Layers, MousePointer2, Tag } from 'lucide-react'
 import Plano2D from '../bodega/Plano2D'
 import Vista3D from '../bodega/Vista3D'
 import { useBodega, setBodega, deshacer, rehacer, puedeDeshacer, puedeRehacer, bodegaEjemplo, bodegaVacia, nuevoId, nuevaZona, TIPOS, USOS_ZONA, ALMACENAJE, codigoRack, codigoZona, caja, contenido, contenidoZona, ocupacion, ocupacionZona, ubicacionesDe, guarda, nombreDe, validar, letraZona, FAMILIAS, textoGuarda, capacidadSeccion, capacidadZona, existenciaPorMedida, cobertura, acepta } from '../bodega/modelo'
@@ -253,79 +253,13 @@ function Editor({ b }) {
   )
 }
 
-// Inicio del área de trabajo: el usuario elige cómo construir su bodega (automático, guiado o manual).
-// En los tres, después se puede mover, cambiar, borrar y deshacer; todo se guarda solo.
-const MODOS = [
-  { k: 'auto', I: Sparkles, titulo: 'Automático', sub: 'El WMS arma el plano con tu inventario real.',
-    hace: ['Andenes, recepción, embarque y baterías', 'Zonas por rin y camión, con lotes para tu existencia más 15 %', 'Pasillos de 3 m y zona de desborde'],
-    necesita: 'Ancho y largo de la nave', tiempo: 'Segundos' },
-  { k: 'guiado', I: Route, titulo: 'Guiado', sub: 'Te preguntamos paso a paso y armamos el plano con tus respuestas.',
-    hace: ['Cuántos andenes y en qué muro', 'Qué áreas necesitas y qué tan anchos los pasillos', 'Cada zona: nombre, qué rin guarda, si lleva tapanco'],
-    necesita: 'Ancho y largo de la nave, y cómo quieres organizarla', tiempo: 'Unos 5 minutos' },
-  { k: 'manual', I: PencilRuler, titulo: 'Manual', sub: 'Lienzo en blanco: arrastras zonas, pasillos y racks y escribes las medidas.',
-    hace: ['Control total de cada elemento', 'Medidas exactas sobre el plano', 'Imán para alinear y atajos de teclado'],
-    necesita: 'Ancho y largo de la nave', tiempo: 'A tu ritmo' },
-]
-
-function Inicio({ b }) {
-  const [modo, setModo] = useState(null)
-  const [v, setV] = useState({ nombre: b.nombre, ancho: b.ancho, largo: b.largo })
-  if (modo === 'guiado') return <Guiado b={b} onVolver={() => setModo(null)} />
-  if (modo) {
-    const m = MODOS.find((x) => x.k === modo)
-    const crear = () => {
-      if (modo === 'auto') { const { elementos, resumen } = disenarAutomatico(v); setBodega((s) => ({ ...s, ...v, nueva: false, elementos, auto: resumen })) }
-      else setBodega((s) => ({ ...s, ...v, nueva: false, elementos: [] }))
-    }
-    return (
-      <Pantalla>
-        <div className="w-full max-w-4xl grid md:grid-cols-[1fr_1.1fr] gap-6 md:gap-10 items-center">
-          <div>
-            <button onClick={() => setModo(null)} className="flex w-fit items-center gap-1.5 text-sm font-semibold text-luz mb-4"><ArrowLeft size={16} />Elegir otro modo</button>
-            <span className="inline-flex items-center gap-2 text-luz font-semibold"><m.I size={18} />Modo {m.titulo.toLowerCase()}</span>
-            <h1 className="ancha font-extrabold text-4xl md:text-5xl leading-[1.02] mt-2 text-balance">{modo === 'auto' ? 'Solo necesito las medidas de la nave.' : 'Captura las medidas y empieza a dibujar.'}</h1>
-            <p className="text-gris mt-4 max-w-md">{modo === 'auto' ? 'Con el inventario real de esta sucursal calculo cuántos lotes necesita cada rin y armo zonas, pasillos y áreas. Después lo ajustas a mano como quieras.' : 'Tendrás un lienzo en blanco del tamaño de tu nave. Arrastra zonas, pasillos y racks desde la barra y toca cualquier medida para escribir la exacta.'}</p>
-          </div>
-          <form onSubmit={(e) => { e.preventDefault(); crear() }} className="vidrio rounded-2xl p-5 md:p-6 space-y-5">
-            <MedidasNave v={v} setV={setV} />
-            <button className="w-full h-12 rounded-lg bg-azul text-white font-bold text-base inline-flex items-center justify-center gap-2"><m.I size={18} />{modo === 'auto' ? 'Generar el plano' : 'Crear lienzo en blanco'}</button>
-          </form>
-        </div>
-      </Pantalla>
-    )
-  }
-  return (
-    <Pantalla>
-      <div className="w-full max-w-6xl">
-        <p className="text-luz font-semibold">Área de trabajo, {b.clave} {b.nombre}</p>
-        <h1 className="ancha font-extrabold text-4xl md:text-5xl leading-[1.02] mt-2 text-balance">¿Cómo quieres construir tu bodega?</h1>
-        <p className="text-gris mt-3 max-w-2xl">Elige un modo. En los tres podrás mover, cambiar medidas, borrar y deshacer después; todo se guarda solo.</p>
-        <div className="grid md:grid-cols-3 gap-4 mt-7">
-          {MODOS.map((m, i) => (
-            <button key={m.k} onClick={() => setModo(m.k)} className={`group text-left rounded-2xl border-2 bg-white p-5 flex flex-col gap-4 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xl ${i === 0 ? 'border-azul shadow-lg' : 'border-linea hover:border-azul/60'}`}>
-              <div className="flex items-center justify-between">
-                <span className={`size-12 grid place-items-center rounded-xl ${i === 0 ? 'bg-azul text-white' : 'bg-azul/10 text-luz'}`}><m.I size={24} /></span>
-                {i === 0 && <span className="text-xs font-bold rounded-full bg-etiqueta text-negro px-2.5 py-1">Recomendado</span>}
-              </div>
-              <div><h2 className="ancha font-extrabold text-2xl">{m.titulo}</h2><p className="text-gris mt-1">{m.sub}</p></div>
-              <ul className="space-y-1.5 text-sm">{m.hace.map((h) => <li key={h} className="flex gap-2"><Check size={16} className="text-cuadre shrink-0 mt-0.5" />{h}</li>)}</ul>
-              <div className="mt-auto rounded-xl bg-panel2/70 p-3 text-sm">
-                <div><span className="text-gris">Necesitas: </span><b>{m.necesita}</b></div>
-                <div className="mt-0.5"><span className="text-gris">Tiempo: </span><b>{m.tiempo}</b></div>
-              </div>
-              <span className="inline-flex items-center gap-1 font-bold text-luz">Empezar<ChevronRight size={18} className="transition-transform duration-150 group-hover:translate-x-0.5" /></span>
-            </button>
-          ))}
-        </div>
-        <button onClick={() => setBodega(bodegaEjemplo())} className="mt-6 text-sm text-gris hover:text-tinta">o cargar el ejemplo de BCE para probar</button>
-      </div>
-    </Pantalla>
-  )
-}
+// Inicio del área de trabajo: un solo asistente paso a paso. Todo viene propuesto con el inventario real (como el armado
+// automático) y el usuario lo revisa y cambia en cada paso; al construir, el plano se sigue editando a mano como quiera.
+const Inicio = ({ b }) => <Asistente b={b} />
 
 const Pantalla = ({ children }) => <div className="min-h-screen grid place-items-center p-4 md:p-8 bg-[radial-gradient(ellipse_at_50%_20%,rgba(39,80,155,.12),transparent_70%)]">{children}</div>
 
-// Medidas de la nave con vista previa a escala (se usa en los tres modos)
+// Medidas de la nave con vista previa a escala
 function MedidasNave({ v, setV }) {
   const k = Math.min(300 / v.ancho, 170 / v.largo), w = v.ancho * k, h = v.largo * k
   return <>
@@ -349,30 +283,43 @@ function MedidasNave({ v, setV }) {
   </>
 }
 
-// Construcción guiada: preguntas en orden lógico y al final se arma el plano con esas respuestas
-const PASOS = ['La nave', 'Andenes', 'Áreas', 'Pasillos', 'Zonas', 'Revisar']
+// Asistente: preguntas en orden lógico, ya contestadas con lo que sugiere el inventario; al final se arma el plano con esas respuestas
+const PASOS = ['La nave', 'Andenes', 'Áreas', 'Pasillos', 'Qué colocar', 'Revisar']
+const COLOCAR = [
+  ['zona', 'Zona', SquareDashed, 'Llanta apilada por lotes en el piso'],
+  ['tapanco', 'Tapanco', Layers, 'Zona con un segundo nivel y escalera'],
+  ['racks', 'Fila de racks', Rows3, 'Estantería con niveles, para medidas chicas'],
+]
+const nuevoColocar = (k) => (k === 'racks' ? { racks: 6, nombre: '', niveles: 4 } : { nombre: '', guarda: { tipo: 'rin', valores: [] }, pisos: k === 'tapanco' ? 2 : 1, auto: true, lotes: 4 })
+const detalleColocar = (z) => (z.racks ? `${z.racks} racks de ${z.niveles} niveles` : `${textoGuarda({ guardaMedidas: z.guarda })}, ${z.lotes} lotes${z.pisos > 1 ? ', con tapanco' : ''}`)
+const iconoColocar = (z) => (z.racks ? Rows3 : z.pisos > 1 ? Layers : SquareDashed)
 const RINES = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
-function Guiado({ b, onVolver }) {
+function Asistente({ b }) {
   const [paso, setPaso] = useState(0)
   const [v, setV] = useState({ nombre: b.nombre, ancho: b.ancho, largo: b.largo })
   const [andenes, setAndenes] = useState({ n: Math.max(2, Math.min(6, Math.floor(b.ancho / 10))), muro: 'frente' })
   const [areas, setAreas] = useState({ recepcion: true, embarque: true, baterias: false, oficina: false })
   const [pasillo, setPasillo] = useState(3)
-  const [zonas, setZonas] = useState([])
+  const [zonas, setZonas] = useState(() => zonasSugeridas()) // empieza con lo que pide el inventario
   const [nueva, setNueva] = useState(null) // zona que se está capturando
   const listo = [true, true, true, true, zonas.length > 0, true]
 
+  const armado = { andenes: andenes.n, muroAndenes: andenes.muro, areas, pasillo, zonas }
+  const prueba = paso === PASOS.length - 1 ? disenarAutomatico(v, undefined, armado).resumen : null // para avisar antes de construir si no cabe
   const construir = () => {
-    const { elementos, resumen } = disenarAutomatico(v, undefined, { andenes: andenes.n, muroAndenes: andenes.muro, areas, pasillo, zonas })
-    setBodega((s) => ({ ...s, ...v, nueva: false, elementos, auto: { ...resumen, guiado: true } }))
+    const { elementos, resumen } = disenarAutomatico(v, undefined, armado)
+    setBodega((s) => ({ ...s, ...v, nueva: false, elementos, auto: resumen, armado })) // armado: para volver a generar con estas mismas respuestas
   }
+  const guardarNueva = ({ i: pos, ...z }) => { setZonas((zs) => (pos != null ? zs.map((x, k) => (k === pos ? z : x)) : [...zs, z])); setNueva(null) }
   const pregunta = (t, sub) => <div className="mb-5"><h2 className="ancha font-extrabold text-2xl md:text-3xl leading-tight">{t}</h2>{sub && <p className="text-gris mt-1.5">{sub}</p>}</div>
   const opcion = (activo, onClick, children, key) => <button key={key} type="button" onClick={onClick} className={`rounded-xl border-2 px-4 py-3 text-left font-semibold transition-colors ${activo ? 'border-azul bg-azul/5 text-luz' : 'border-linea bg-white hover:border-azul/50'}`}>{children}</button>
 
   return (
     <Pantalla>
       <div className="w-full max-w-3xl">
-        <button onClick={onVolver} className="flex w-fit items-center gap-1.5 text-sm font-semibold text-luz mb-4"><ArrowLeft size={16} />Elegir otro modo</button>
+        <p className="text-luz font-semibold">Área de trabajo, {b.clave} {b.nombre}</p>
+        <h1 className="ancha font-extrabold text-3xl md:text-4xl leading-[1.05] mt-1 text-balance">Arma tu bodega paso a paso</h1>
+        <p className="text-gris mt-2 mb-6 max-w-2xl">Cada paso ya viene propuesto con tu inventario: revísalo y cambia lo que quieras. Al terminar podrás mover, agregar o borrar lo que sea en el plano.</p>
         {/* Avance */}
         <ol className="flex items-center gap-1.5 mb-6">
           {PASOS.map((t, i) => (
@@ -422,42 +369,53 @@ function Guiado({ b, onVolver }) {
           </>}
 
           {paso === 4 && <>
-            {pregunta('¿Qué zonas de almacenaje tendrá?', 'Agrega cada zona: cómo se llamará, qué llantas guarda y si lleva tapanco. Los lotes se calculan con tu inventario.')}
+            {pregunta('¿Qué quieres colocar para guardar la llanta?', 'Ya te propusimos zonas con tu inventario. Cambia, quita o agrega zonas, tapancos o filas de racks.')}
             {!nueva && (
-              <div className="flex flex-wrap gap-2 mb-4">
-                <button type="button" onClick={() => setNueva({ nombre: '', guarda: { tipo: 'rin', valores: [] }, pisos: 1, auto: true, lotes: 4 })} className="h-11 px-4 rounded-lg bg-azul text-white font-semibold inline-flex items-center gap-2"><Plus size={18} />Agregar zona</button>
-                <button type="button" onClick={() => setZonas(zonasSugeridas())} className="h-11 px-4 rounded-lg border-2 border-linea bg-white font-semibold inline-flex items-center gap-2"><Sparkles size={18} className="text-luz" />Sugerir con mi inventario</button>
+              <div className="grid sm:grid-cols-3 gap-2 mb-4">
+                {COLOCAR.map(([k, t, I, sub]) => (
+                  <button key={k} type="button" onClick={() => setNueva(nuevoColocar(k))} className="flex gap-3 items-start rounded-xl border-2 border-linea bg-white p-3 text-left hover:border-azul/60">
+                    <span className="size-9 rounded-lg bg-azul/10 text-luz grid place-items-center shrink-0"><I size={18} /></span>
+                    <span><b className="flex items-center gap-1"><Plus size={14} />{t}</b><span className="block text-xs text-gris">{sub}</span></span>
+                  </button>
+                ))}
               </div>
             )}
-            {nueva && <CapturaZona z={nueva} setZ={setNueva} onCancelar={() => setNueva(null)} onGuardar={(z) => { setZonas((zs) => (z.i != null ? zs.map((x, i) => (i === z.i ? z : x)) : [...zs, z])); setNueva(null) }} />}
+            {nueva && (nueva.racks
+              ? <CapturaRacks z={nueva} setZ={setNueva} onCancelar={() => setNueva(null)} onGuardar={guardarNueva} />
+              : <CapturaZona z={nueva} setZ={setNueva} onCancelar={() => setNueva(null)} onGuardar={guardarNueva} />)}
             {!nueva && (
               <ul className="space-y-2">
-                {zonas.map((z, i) => (
+                {zonas.map((z, i) => { const I = iconoColocar(z); return (
                   <li key={i} className="flex items-center gap-3 rounded-xl border border-linea bg-white px-3 py-2.5">
-                    <span className="size-9 rounded-lg bg-azul text-white grid place-items-center ancha font-extrabold">{letraZona(i)}</span>
-                    <div className="flex-1 min-w-0"><div className="font-semibold truncate">{z.nombre}</div><div className="text-xs text-gris">{textoGuarda({ guardaMedidas: z.guarda })}, {z.lotes} lotes{z.pisos > 1 ? ', con tapanco' : ''}</div></div>
-                    <button type="button" onClick={() => setNueva({ ...z, i })} className="size-9 grid place-items-center rounded-lg hover:bg-panel2" aria-label="Editar zona"><PencilRuler size={16} /></button>
-                    <button type="button" onClick={() => setZonas((zs) => zs.filter((_, j) => j !== i))} className="size-9 grid place-items-center rounded-lg hover:bg-panel2 text-rojo" aria-label="Quitar zona"><Trash2 size={16} /></button>
+                    <span className="size-9 rounded-lg bg-azul text-white grid place-items-center"><I size={18} aria-hidden /></span>
+                    <div className="flex-1 min-w-0"><div className="font-semibold truncate">{z.nombre}</div><div className="text-xs text-gris">{detalleColocar(z)}</div></div>
+                    <button type="button" onClick={() => setNueva({ ...z, i })} className="size-9 grid place-items-center rounded-lg hover:bg-panel2" aria-label={`Editar ${z.nombre}`}><PencilRuler size={16} /></button>
+                    <button type="button" onClick={() => setZonas((zs) => zs.filter((_, j) => j !== i))} className="size-9 grid place-items-center rounded-lg hover:bg-panel2 text-rojo" aria-label={`Quitar ${z.nombre}`}><Trash2 size={16} /></button>
                   </li>
-                ))}
-                {!zonas.length && <li className="text-sm text-gris rounded-xl border-2 border-dashed border-linea p-4 text-center">Aún no hay zonas. Agrega una o pide una sugerencia con tu inventario.</li>}
+                ) })}
+                {!zonas.length && <li className="text-sm text-gris rounded-xl border-2 border-dashed border-linea p-4 text-center">Aún no hay nada para guardar llanta. Agrega una zona, un tapanco o una fila de racks.</li>}
               </ul>
             )}
+            {!nueva && <button type="button" onClick={() => setZonas(zonasSugeridas())} className="mt-3 text-sm font-semibold text-luz inline-flex items-center gap-1.5"><Sparkles size={15} />Volver a lo que sugiere mi inventario</button>}
           </>}
 
           {paso === 5 && <>
-            {pregunta('Así quedará tu bodega', 'Revisa y construye. Después podrás mover, cambiar o borrar lo que quieras.')}
+            {pregunta('Así quedará tu bodega', 'Revisa y construye. Después, en el plano, podrás mover, cambiar medidas, agregar muros o columnas y borrar lo que quieras.')}
             <dl className="grid sm:grid-cols-2 gap-3 text-sm">
               {[['Nave', `${v.nombre}, ${v.ancho} × ${v.largo} m`], ['Andenes', `${andenes.n}, ${andenes.muro === 'frente' ? 'al frente' : 'al fondo'}`],
                 ['Áreas', Object.entries(areas).filter(([, x]) => x).map(([k]) => ({ recepcion: 'Recepción', embarque: 'Embarque', baterias: 'Baterías', oficina: 'Oficina' })[k]).join(', ') || 'Ninguna'],
                 ['Pasillos', `${pasillo} m de ancho`]].map(([t, x]) => <div key={t} className="rounded-xl bg-panel2/70 p-3"><dt className="text-gris">{t}</dt><dd className="font-semibold">{x}</dd></div>)}
             </dl>
-            <h3 className="font-bold mt-4 mb-2">Zonas ({zonas.length})</h3>
-            <ul className="grid sm:grid-cols-2 gap-2 text-sm">{zonas.map((z, i) => <li key={i} className="rounded-lg border border-linea bg-white px-3 py-2"><b>Zona {letraZona(i)}</b> {z.nombre}<span className="block text-xs text-gris">{textoGuarda({ guardaMedidas: z.guarda })}, {z.lotes} lotes{z.pisos > 1 ? ', con tapanco' : ''}</span></li>)}</ul>
+            {prueba && (prueba.error || prueba.faltan > 0 || prueba.racksFaltan > 0
+              ? <p className="mt-4 text-sm rounded-lg bg-rojo/10 border border-rojo/30 p-3">{prueba.error || <>En {v.ancho} × {v.largo} m no cabe todo: {prueba.faltan > 0 && <>faltan <b className="num">{prueba.faltan}</b> lotes</>}{prueba.faltan > 0 && prueba.racksFaltan > 0 && ' y '}{prueba.racksFaltan > 0 && <><b className="num">{prueba.racksFaltan}</b> racks no caben</>}. Regresa a agrandar la nave, pon tapanco a las zonas más llenas o quita algo; también puedes construir así y ajustarlo en el plano.</>}</p>
+              : <p className="mt-4 text-sm text-cuadre font-semibold flex gap-1.5"><Check size={16} />Cabe todo lo que pediste en la nave.</p>)}
+            <h3 className="font-bold mt-4 mb-2">Para guardar la llanta ({zonas.length})</h3>
+            <ul className="grid sm:grid-cols-2 gap-2 text-sm">{zonas.map((z, i) => <li key={i} className="rounded-lg border border-linea bg-white px-3 py-2"><b>{z.nombre}</b><span className="block text-xs text-gris">{detalleColocar(z)}</span></li>)}</ul>
           </>}
 
           <div className="flex justify-between gap-3 mt-7">
-            <button type="button" onClick={() => (paso ? setPaso(paso - 1) : onVolver())} className="h-12 px-5 rounded-xl border-2 border-linea font-bold text-gris">{paso ? 'Atrás' : 'Cancelar'}</button>
+            {paso ? <button type="button" onClick={() => setPaso(paso - 1)} className="h-12 px-5 rounded-xl border-2 border-linea font-bold text-gris">Atrás</button>
+              : <button type="button" onClick={() => setBodega(bodegaEjemplo())} className="text-sm text-gris hover:text-tinta">o cargar el ejemplo de BCE para probar</button>}
             {paso < PASOS.length - 1
               ? <button type="button" disabled={!listo[paso] || !!nueva} onClick={() => setPaso(paso + 1)} className="h-12 px-6 rounded-xl bg-azul text-white font-bold disabled:opacity-40 inline-flex items-center gap-1.5">Siguiente<ChevronRight size={18} /></button>
               : <button type="button" onClick={construir} className="h-12 px-6 rounded-xl bg-etiqueta text-negro font-extrabold inline-flex items-center gap-2"><Route size={18} />Construir el plano</button>}
@@ -468,7 +426,7 @@ function Guiado({ b, onVolver }) {
   )
 }
 
-// Captura de una zona en el modo guiado, con preguntas
+// Captura de una zona o tapanco en el asistente, con preguntas
 function CapturaZona({ z, setZ, onCancelar, onGuardar }) {
   const sug = z.guarda.tipo !== 'cualquiera' && (z.guarda.tipo === 'familia' || z.guarda.valores.length) ? lotesParaGuarda(z.guarda) : null
   const lotes = z.auto && sug ? sug.lotes : z.lotes
@@ -502,6 +460,24 @@ function CapturaZona({ z, setZ, onCancelar, onGuardar }) {
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancelar} className="h-11 px-4 rounded-lg border-2 border-linea font-semibold">Cancelar</button>
         <button type="button" disabled={!z.nombre.trim() || (z.guarda.tipo === 'rin' && !z.guarda.valores.length)} onClick={() => onGuardar({ ...z, nombre: z.nombre.trim(), lotes, piezas: sug?.piezas || 0 })} className="h-11 px-5 rounded-lg bg-azul text-white font-bold disabled:opacity-40">Guardar zona</button>
+      </div>
+    </div>
+  )
+}
+
+// Captura de una fila de racks en el asistente
+function CapturaRacks({ z, setZ, onCancelar, onGuardar }) {
+  return (
+    <div className="rounded-2xl border-2 border-azul/40 bg-white p-4 md:p-5 space-y-5">
+      <Campo label="¿Cómo se llamará?"><input autoFocus className={inp} value={z.nombre} onChange={(e) => setZ({ ...z, nombre: e.target.value })} placeholder="Por ejemplo: Racks rin 13 y 14" /></Campo>
+      <div className="grid grid-cols-2 gap-3">
+        <Campo label="¿Cuántos racks?"><Numero value={z.racks} min={1} max={60} step={1} entero onChange={(n) => setZ({ ...z, racks: n })} /></Campo>
+        <Campo label="Niveles de cada rack"><Numero value={z.niveles} min={2} max={6} step={1} entero onChange={(n) => setZ({ ...z, niveles: n })} /></Campo>
+      </div>
+      <p className="text-xs text-gris">Van de dos en dos, espalda con espalda, con un pasillo enfrente. Cada rack mide 6 m de largo.</p>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancelar} className="h-11 px-4 rounded-lg border-2 border-linea font-semibold">Cancelar</button>
+        <button type="button" disabled={!z.nombre.trim()} onClick={() => onGuardar({ ...z, nombre: z.nombre.trim() })} className="h-11 px-5 rounded-lg bg-azul text-white font-bold disabled:opacity-40">Guardar racks</button>
       </div>
     </div>
   )
@@ -544,7 +520,7 @@ function PropsBodega({ b, avisos, nUbic, onSel }) {
       )}
     </section>
     <section className="flex flex-wrap gap-2">
-      <button onClick={async () => (await confirmar({ etiqueta: 'Área de trabajo', titulo: 'Empezar de nuevo', mensaje: 'Se borra el diseño de esta bodega y vuelves a elegir cómo construirla: automático, guiado o manual.', puntos: ['Se quitan todas las zonas, pasillos, racks y andenes', 'Las existencias no se tocan'], aceptar: 'Borrar y empezar', icono: Trash2, peligro: true })) && setBodega((s) => ({ ...bodegaVacia(), nombre: s.nombre, ancho: s.ancho, largo: s.largo }))} className="h-9 px-3 rounded-md border border-linea text-sm hover:bg-panel">Empezar de nuevo</button>
+      <button onClick={async () => (await confirmar({ etiqueta: 'Área de trabajo', titulo: 'Empezar de nuevo', mensaje: 'Se borra el diseño de esta bodega y vuelves al asistente para armarla paso a paso.', puntos: ['Se quitan todas las zonas, pasillos, racks y andenes', 'Las existencias no se tocan'], aceptar: 'Borrar y empezar', icono: Trash2, peligro: true })) && setBodega((s) => ({ ...bodegaVacia(), nombre: s.nombre, ancho: s.ancho, largo: s.largo }))} className="h-9 px-3 rounded-md border border-linea text-sm hover:bg-panel">Empezar de nuevo</button>
       <button onClick={async () => (await confirmar({ etiqueta: 'Área de trabajo', titulo: 'Cargar el ejemplo de BCE', mensaje: 'El diseño actual se reemplaza por el diseño de ejemplo.', puntos: ['Sirve para practicar y ver cómo funciona', 'Tu diseño actual se pierde'], aceptar: 'Reemplazar', icono: Copy, peligro: true })) && setBodega(bodegaEjemplo())} className="h-9 px-3 rounded-md border border-linea text-sm hover:bg-panel">Cargar ejemplo BCE</button>
     </section>
   </>
@@ -869,14 +845,14 @@ function Cobertura({ b, onSel }) {
 function AutoResumen({ b }) {
   const generar = async () => {
     if (b.elementos.length && !(await confirmar({ etiqueta: 'Área de trabajo', titulo: 'Generar diseño automático', mensaje: `Se arma ${b.clave} con el inventario real y las medidas de la nave (${b.ancho} × ${b.largo} m).`, puntos: ['Zonas por medida y rin, con espacio para la existencia más 15 %', 'Pasillos, recepción, embarque y baterías lejos de la llanta', 'Reemplaza el diseño actual; si te arrepientes, usa Deshacer'], aceptar: 'Generar diseño', icono: Sparkles }))) return
-    const { elementos, resumen } = disenarAutomatico(b)
+    const { elementos, resumen } = disenarAutomatico(b, undefined, b.armado || {}) // con las respuestas del asistente, si las hay
     setBodega((s) => ({ ...s, elementos, auto: resumen }))
   }
   const r = b.auto
   return (
     <section className="rounded-xl border border-azul/30 bg-azul/5 p-3.5 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="ancha font-bold text-lg flex items-center gap-2"><Sparkles size={18} className="text-luz" />Diseño automático</h2>
+        <h2 className="ancha font-bold text-lg flex items-center gap-2"><Sparkles size={18} className="text-luz" />Armado de la bodega</h2>
         <button onClick={generar} className="h-9 px-3 rounded-lg bg-azul text-white text-sm font-semibold">{r ? 'Volver a generar' : 'Generar'}</button>
       </div>
       {!r ? <p className="text-sm text-gris">Arma zonas por medida, pasillos, recepción, embarque y baterías con el inventario real y las medidas de la nave.</p>
@@ -885,10 +861,11 @@ function AutoResumen({ b }) {
             {r.grupos.map((g) => (
               <li key={g.nombre} className="flex justify-between gap-2 py-1.5">
                 <span><b>{g.nombre}</b> <span className="text-gris">{g.zonas.join(', ') || 'sin espacio'}</span></span>
-                <span className={`num ${g.asignadas < g.secciones ? 'text-rojo' : 'text-gris'}`}>{g.pzas.toLocaleString('es-MX')} pzas, {g.asignadas < g.secciones ? `${g.asignadas} de ${g.secciones}` : g.secciones} lotes</span>
+                <span className={`num ${g.asignadas < g.secciones ? 'text-rojo' : 'text-gris'}`}>{g.racks ? '' : `${g.pzas.toLocaleString('es-MX')} pzas, `}{g.asignadas < g.secciones ? `${g.asignadas} de ${g.secciones}` : g.secciones} {g.racks ? 'racks' : 'lotes'}</span>
               </li>
             ))}
           </ul>
+          {r.racksFaltan > 0 && <p className="text-sm rounded-lg bg-rojo/10 border border-rojo/30 p-2.5">No cupieron <b className="num">{r.racksFaltan}</b> racks. Agranda la nave o quita zonas.</p>}
           {r.faltan > 0 ? <p className="text-sm rounded-lg bg-rojo/10 border border-rojo/30 p-2.5">No cupo todo: faltan <b className="num">{r.faltan}</b> lotes. Agranda la nave o agrega tapancos a las zonas más llenas.</p>
             : <p className="text-sm text-cuadre font-semibold flex gap-1.5"><Check size={16} />Cabe todo el inventario con 15 % de holgura.</p>}
           {r.sinDesborde && <p className="text-sm text-exceso">No quedó espacio para una zona de desborde.</p>}

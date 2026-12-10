@@ -230,7 +230,7 @@ function construir(bodega, { sel, conEtiquetas, foco, piso, seccion }) {
         const sb = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(L + 0.3, H + 0.3, F + 0.3)), new THREE.LineBasicMaterial({ color: 0x27509b }))
         sb.position.y = H / 2; g.add(sb)
       }
-      const l = etiqueta(codigoRack(e).slice(4), sel === e.id ? 'g3-rack g3-sel' : 'g3-rack'); l.position.set(0, H + 0.35, 0); g.add(l)
+      const l = etiqueta(codigoRack(e).replace(/^[^-]+-/, ''), sel === e.id ? 'g3-rack g3-sel' : 'g3-rack'); l.position.set(0, H + 0.35, 0); g.add(l)
       toques.push(toque(c.w, H, c.h, x0, H / 2, z0, { id: e.id, alto: H, info: { cod: codigoRack(e), titulo: `Rack de ${e.niveles} niveles y ${e.bahias} bahías`, cant, cap, extra: `${Math.round(ocupacionRack(e) * 100)} % ocupado` } }))
       raiz.add(g)
     }

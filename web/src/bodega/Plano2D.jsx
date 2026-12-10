@@ -235,7 +235,7 @@ export default function Plano2D({ bodega, modo, sel, onSel, onCambio, onCambioBo
                         : <line key={i} y1={c.y} y2={c.y + c.h} x1={c.x + t} x2={c.x + t} stroke="#27509B" strokeWidth={0.05} />
                     })}
                     {s > 9 && <text x={c.x + c.w / 2} y={c.y + c.h / 2} fontSize={Math.min(fuente, Math.min(c.w, c.h) * s * 0.55) / s} fill="#0F1E3D" textAnchor="middle" dominantBaseline="central" fontWeight="700" className="pointer-events-none" style={{ fontStretch: '80%' }}
-                      transform={e.rot % 180 ? `rotate(-90 ${c.x + c.w / 2} ${c.y + c.h / 2})` : undefined}>{codigoRack(e).slice(4)}</text>}
+                      transform={e.rot % 180 ? `rotate(-90 ${c.x + c.w / 2} ${c.y + c.h / 2})` : undefined}>{codigoRack(e).replace(/^[^-]+-/, '')}</text>}
                   </>
                 })()}
                 {malo && !esSel && <circle cx={c.x + c.w} cy={c.y} r={0.35} fill="#D92D20" />}
