@@ -29,7 +29,7 @@ export const nombreBU = (bu) => POR_BU[String(bu || '').trim()]?.nombre || bu
 
 // Destinos y orígenes de traspaso: el ERP los guarda como texto libre (almtra.tradn / traon), escrito de varias formas.
 const ALIAS = {
-  ags: 'Aguascalientes', qro: 'Querétaro', 'bodega qro': 'Bodega Querétaro', sjr: 'San Juan del Río', cel: 'Celaya',
+  ags: 'Aguascalientes', qro: 'Querétaro', 'bodega qro': 'Bodega Querétaro', 'bga qro': 'Bodega Querétaro', sjr: 'San Juan del Río', cel: 'Celaya',
   'b. central leon': 'Bodega Central León', 'bc leon': 'Bodega Central León', 'bodega2 mrt': 'Bodega MRT 2',
   's.l.p. matriz': 'San Luis Potosí', 'slp matriz': 'San Luis Potosí', 'san luis matriz': 'San Luis Potosí', 'san luis potosi matriz': 'San Luis Potosí',
   'irap. centro': 'Irapuato Centro', 'encia web': 'Venta web',

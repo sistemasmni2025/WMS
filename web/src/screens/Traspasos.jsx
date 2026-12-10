@@ -6,7 +6,8 @@ import { ARTICULOS, ENTRADAS, SALIDAS, SUCURSAL } from '../data'
 import { resumen, Regresar, estadoVisible } from '../comun'
 import { nombreLugar, ChipsRin } from './Documentos'
 import { useFlota, useUnidadViva, cercaDe, minuscula } from './Gps'
-import { unidadDelViaje, estadoUnidad, situacion, COLOR } from '../gps'
+import { unidadDelViaje, estadoUnidad, situacion, COLOR, LUGARES } from '../gps'
+export { LUGARES }
 
 // Traspasos de esta sucursal con las demás: lo que sale, lo que llega y si ya se recibió del otro lado.
 // "Recibido en destino" sale de cruzar el folio con la entrada de la otra sucursal (WMS/datos/complementos.py).
@@ -116,13 +117,6 @@ export default function Traspasos() {
   )
 }
 
-// Ubicación aproximada de cada sucursal (lat, lng) y hacia dónde va su nombre para no encimarse
-export const LUGARES = {
-  Celaya: [20.52, -100.81, 'abajo'], 'Bodega Celaya': [20.56, -100.86, 'arriba'], Querétaro: [20.59, -100.39, 'derecha'], 'Bodega Querétaro': [20.66, -100.44, 'arriba'],
-  'San Juan del Río': [20.39, -100.0, 'derecha'], Silao: [20.95, -101.43, 'izquierda'], 'Bodega Central León': [21.12, -101.68, 'arriba'], Irapuato: [20.68, -101.35, 'abajo'],
-  'Irapuato Centro': [20.7, -101.4, 'izquierda'], Aguascalientes: [21.88, -102.3, 'arriba'], 'San Luis Potosí': [22.15, -100.98, 'arriba'], Guadalajara: [20.66, -103.35, 'abajo'],
-  Tlalnepantla: [19.54, -99.2, 'izquierda'], 'La Viga': [19.4, -99.12, 'derecha'], Altamira: [22.39, -97.94, 'abajo'], 'Bodega Altamira': [22.45, -97.9, 'arriba'],
-}
 // Seguimiento de un traspaso: mapa real con la ruta, sus datos y lo que trae. El cotejo vive en Movimientos.
 export const coordenadas = (nombre) => { const c = LUGARES[nombre]; return c && { lat: c[0], lng: c[1], nombre } }
 const fechaLarga = (f) => (f && /^\d{4}-\d{2}-\d{2}/.test(f) ? new Date(f.slice(0, 10) + 'T12:00').toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }) : '—')

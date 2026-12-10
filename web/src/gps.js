@@ -16,15 +16,16 @@ export function tramo(tsAntes, tsAhora) {
   return (Number.isFinite(s) && s > 0 ? Math.min(150, Math.max(3, s)) : 3) * 1000
 }
 export const sinSenal = (u) => minutosDesde(u.ts) >= 1440
-// En movimiento si la señal marca 5 km/h o más, o si entre sus dos últimas señales avanzó a 10 km/h o más (avance, lo calcula el servidor)
-export const anda = (u) => ((u.velocidad || 0) >= 5 || (u.avance || 0) >= 10) && minutosDesde(u.ts) < 30
+// En movimiento si la señal marca 5 km/h o más (de hace menos de 30 min). Si marca menos, solo si es un alto en el camino: venía andando,
+// avanzó a 10 km/h o más entre sus dos últimas señales (avance, lo calcula el servidor), no dice motor apagado y la señal es reciente
+export const anda = (u) => minutosDesde(u.ts) < 30 && ((u.velocidad || 0) >= 5 || ((u.avance || 0) >= 10 && u.encendida !== 0 && minutosDesde(u.ts) < 15))
 // Si se mueve, el motor va encendido aunque el GPS diga otra cosa (en varias unidades el dato de encendido no es confiable)
 export const motor = (u) => (anda(u) ? true : u.encendida == null ? null : !!u.encendida)
 // Velocidad para mostrar: la del instante, o la promedio si la del instante dice parado pero viene avanzando
 export const velocidadDe = (u) => Math.round(anda(u) && (u.velocidad || 0) < 5 ? u.avance : u.velocidad || 0)
-// 'en' = movimiento, 'detenida', 'sinsenal'
-export const situacion = (u) => (sinSenal(u) ? 'sinsenal' : anda(u) ? 'en' : 'detenida')
-export const COLOR = { en: '#1E9E5A', detenida: '#27509B', sinsenal: '#9aa6b8' }
+// Verde = en movimiento, ámbar = parada con motor encendido, rojo = apagada, gris = sin señal
+export const situacion = (u) => (sinSenal(u) ? 'sinsenal' : anda(u) ? 'en' : u.encendida ? 'encendida' : 'apagada')
+export const COLOR = { en: '#1E9E5A', encendida: '#E59A0B', apagada: '#E32323', sinsenal: '#9aa6b8' }
 
 export function visto(u) {
   const min = minutosDesde(u.ts)
@@ -33,10 +34,18 @@ export function visto(u) {
 }
 export function estadoUnidad(u) {
   if (sinSenal(u)) return visto(u)
-  return `${anda(u) ? `A ${velocidadDe(u)} km/h` : u.encendida ? 'Detenida, motor encendido' : 'Estacionada'}, ${visto(u)}`
+  return `${anda(u) ? `A ${velocidadDe(u)} km/h` : u.encendida ? 'Parada, motor encendido' : 'Apagada'}, ${visto(u)}`
 }
 // Sucursal a la que pertenece por el inicio de su nombre (CEL-…, QRO-…)
 export const sucursalDeUnidad = (u) => String(u.nombre || '').split('-')[0].toUpperCase()
+
+// Ubicación aproximada de cada sucursal (lat, lng) y hacia dónde va su nombre para no encimarse
+export const LUGARES = {
+  Celaya: [20.52, -100.81, 'abajo'], 'Bodega Celaya': [20.56, -100.86, 'arriba'], Querétaro: [20.59, -100.39, 'derecha'], 'Bodega Querétaro': [20.66, -100.44, 'arriba'],
+  'San Juan del Río': [20.39, -100.0, 'derecha'], Silao: [20.95, -101.43, 'izquierda'], 'Bodega Central León': [21.12, -101.68, 'arriba'], Irapuato: [20.68, -101.35, 'abajo'],
+  'Irapuato Centro': [20.7, -101.4, 'izquierda'], Aguascalientes: [21.88, -102.3, 'arriba'], 'San Luis Potosí': [22.15, -100.98, 'arriba'], Guadalajara: [20.66, -103.35, 'abajo'],
+  Tlalnepantla: [19.54, -99.2, 'izquierda'], 'La Viga': [19.4, -99.12, 'derecha'], Altamira: [22.39, -97.94, 'abajo'], 'Bodega Altamira': [22.45, -97.9, 'arriba'],
+}
 
 // Kilómetros en línea recta entre dos puntos
 export function km(a, b) {

@@ -86,8 +86,9 @@ test('avance suave: dura lo que tardó la señal nueva, con tope', () => {
 test('en movimiento por velocidad o por avance entre señales; si anda, motor encendido', async () => {
   const { anda, motor, velocidadDe } = await import('../web/src/gps.js')
   const ahora = new Date(Date.now() - 60e3).toLocaleString('sv-SE')
-  const semaforo = { velocidad: 0, avance: 42, encendida: 0, ts: ahora }
+  const semaforo = { velocidad: 0, avance: 42, encendida: 1, ts: ahora }
   assert.equal(anda(semaforo), true)
+  assert.equal(anda({ ...semaforo, encendida: 0 }), false) // ya se estacionó: aunque haya avanzado, dice motor apagado
   assert.equal(motor(semaforo), true)
   assert.equal(velocidadDe(semaforo), 42)
   const parada = { velocidad: 3, avance: 4, encendida: 0, ts: ahora }
@@ -100,10 +101,27 @@ test('en movimiento por velocidad o por avance entre señales; si anda, motor en
 test('avances: km/h entre las dos últimas señales de cada unidad', async () => {
   const { avances } = await import('./avitec.js')
   const r = avances([
-    { unidad: '1', lat: 20.5, lng: -100.8, ts: '2026-12-09 10:00:00' },
+    { unidad: '1', lat: 20.5, lng: -100.8, velocidad: 60, ts: '2026-12-09 10:00:00' },
     { unidad: '1', lat: 20.5 + 0.009, lng: -100.8, ts: '2026-12-09 10:01:00' }, // ~1 km en 1 min
     { unidad: '2', lat: 20.5, lng: -100.8, ts: '2026-12-09 10:00:00' },
+    { unidad: '3', lat: 20.5, lng: -100.8, velocidad: 0, ts: '2026-12-09 10:00:00' },
+    { unidad: '3', lat: 20.5 + 0.009, lng: -100.8, ts: '2026-12-09 10:01:00' }, // venía parada: no cuenta
   ])
   assert.ok(r['1'] > 55 && r['1'] < 65, String(r['1']))
   assert.equal(r['2'], undefined)
+  assert.equal(r['3'], undefined)
+})
+
+test('yaNoVa: ya pasó por el destino o se va alejando de él', async () => {
+  const { yaNoVa } = await import('./avitec.js')
+  const p = (lat, lng, ts) => ({ lat, lng, ts: `2026-12-10 ${ts}` })
+  assert.equal(yaNoVa([p(22.40, -97.89, '08:00:00'), p(23.72, -99.08, '09:00:00')], 'Altamira'), true) // estuvo en Altamira y se fue
+  assert.equal(yaNoVa([p(23.62, -98.96, '08:50:00'), p(23.72, -99.08, '09:15:00')], 'Altamira'), true) // se aleja 16 km en 25 min
+  assert.equal(yaNoVa([p(23.72, -99.08, '08:50:00'), p(23.62, -98.96, '09:15:00')], 'Altamira'), false) // se acerca
+  assert.equal(yaNoVa([], 'Altamira'), false)
+  const leon = [{ lat: 21.12, lng: -101.68, ts: '2026-12-09 08:00:00' }]
+  assert.equal(yaNoVa(leon, 'Querétaro', 'Bodega Central León', '2026-12-07'), true) // dos días después seguía en León
+  assert.equal(yaNoVa(leon, 'Querétaro', 'Bodega Central León', '2026-12-08'), false) // carta porte de la víspera: apenas va a salir
+  const vuelta = [{ lat: 21.12, lng: -101.68, ts: '2026-12-08 08:00:00' }, { lat: 20.95, lng: -101.43, ts: '2026-12-08 09:00:00' }, { lat: 21.12, lng: -101.68, ts: '2026-12-08 12:00:00' }]
+  assert.equal(yaNoVa(vuelta, 'Querétaro', 'Bodega Central León', '2026-12-08'), true) // fue a Silao y volvió
 })

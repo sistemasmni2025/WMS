@@ -2,7 +2,7 @@
 // Usuario y contraseña en server/.env como AVITEC_USER y AVITEC_PASS; sin ellos no se consulta nada. Nunca se escriben en el registro.
 import { db } from './db.js'
 import { datosDe, sucursales, lugar } from './datos.js'
-import { unidadDelViaje, fechaGps, km } from '../web/src/gps.js'
+import { unidadDelViaje, fechaGps, km, LUGARES } from '../web/src/gps.js'
 
 const URL_API = 'https://mongol.brono.com/mongol/api.php'
 
@@ -108,27 +108,52 @@ export function iniciarAvitec() {
 
 const COLS = 'unidad, nombre, modelo, placa, color, lat, lng, velocidad, rumbo, encendida, km, ts'
 // Velocidad promedio entre sus dos últimas señales (de los últimos 20 min): la velocidad que manda AVITEC es la del instante
-// y un camión en un semáforo marca 0 aunque venga andando
-const ULTIMAS = db.prepare(`SELECT unidad, lat, lng, ts FROM (SELECT unidad, lat, lng, ts, ROW_NUMBER() OVER (PARTITION BY unidad ORDER BY ts DESC) n
+// y un camión en un semáforo marca 0 aunque venga andando. Solo cuenta si en la señal anterior iba andando: si ya venía parado, o se
+// estacionó a mitad de esas dos señales, el promedio sale alto aunque ya no se mueva
+const ULTIMAS = db.prepare(`SELECT unidad, lat, lng, velocidad, ts FROM (SELECT unidad, lat, lng, velocidad, ts, ROW_NUMBER() OVER (PARTITION BY unidad ORDER BY ts DESC) n
   FROM gps_posicion WHERE ts >= datetime('now', 'localtime', '-20 minutes')) WHERE n <= 2 ORDER BY unidad, ts`)
 export function avances(filas = ULTIMAS.all()) {
   const out = {}
   for (let i = 1; i < filas.length; i++) {
     const a = filas[i - 1], b = filas[i], s = (fechaGps(b.ts) - fechaGps(a.ts)) / 1000
-    if (a.unidad === b.unidad && s >= 20 && km(a, b) >= 0.15) out[b.unidad] = Math.round((km(a, b) / s) * 3600) // menos de 150 m puede ser el brinco normal del GPS estacionado
+    if (a.unidad === b.unidad && (a.velocidad || 0) >= 5 && s >= 20 && km(a, b) >= 0.15) out[b.unidad] = Math.round((km(a, b) / s) * 3600) // menos de 150 m puede ser el brinco normal del GPS estacionado
   }
   return out
 }
 const unidades = () => { const av = avances(); return db.prepare(`SELECT ${COLS} FROM gps_unidad WHERE lat IS NOT NULL ORDER BY nombre`).all().map((u) => ({ ...u, avance: av[u.unidad] ?? null })) }
 
-// Qué traspasos lleva cada unidad: viajes de los últimos 3 días de todas las sucursales (factura de traslado con su número de serie)
+// Ya no va a ese destino: desde el día del viaje el GPS la vio a 15 km o menos de él (ya entregó, aunque el traspaso siga "por recibir"),
+// ya regresó al origen (salió a más de 30 km y volvió, o seguía en el origen dos días después: la carta porte a veces es de la víspera),
+// o en su última hora se alejó más de 10 km del destino (va a otro lado)
+const punto = (nombre) => { const c = LUGARES[nombre]; return c && { lat: c[0], lng: c[1] } }
+export function yaNoVa(puntos, nombre, origen, fecha) {
+  const d = punto(nombre), o = punto(origen), dosDias = fecha && new Date(new Date(`${fecha}T00:00`).getTime() + 2 * 864e5)
+  if (!d || !puntos.length) return false
+  let salio = false
+  for (const p of puntos) {
+    if (km(p, d) <= 15) return true
+    if (!o) continue
+    const enOrigen = km(p, o) <= 15
+    if (enOrigen && (salio || (dosDias && fechaGps(p.ts) >= dosDias))) return true
+    if (km(p, o) > 30) salio = true
+  }
+  const ult = puntos.at(-1), antes = puntos.find((p) => fechaGps(ult.ts) - fechaGps(p.ts) <= 3600e3)
+  return km(ult, d) - km(antes, d) > 10
+}
+const PASO = db.prepare('SELECT lat, lng, ts FROM gps_posicion WHERE unidad = ? AND ts >= ? ORDER BY ts')
+
+// Qué traspasos lleva cada unidad: viajes de los últimos 3 días de todas las sucursales (factura de traslado con su número de serie),
+// sin los que ya entregó
 export function cargas(lista = unidades()) {
-  const out = {}, desde = new Date(Date.now() - 3 * 864e5).toLocaleDateString('sv-SE')
+  const out = {}, desde = new Date(Date.now() - 3 * 864e5).toLocaleDateString('sv-SE'), paso = {}
   for (const { clave } of sucursales()) {
     for (const x of datosDe(clave)?.salidas || []) {
       if (!x.viaje || String(x.viaje.fecha) < desde) continue
       const u = unidadDelViaje(x.viaje, lista)
-      if (u) (out[u.unidad] ||= []).push({ sucursal: clave, origen: lugar(clave), folio: x.folio, destino: x.enDestino ? lugar(x.enDestino.suc) : x.origen, fecha: x.viaje.fecha, estado: x.enDestino?.estado || x.estado })
+      if (!u) continue
+      const destino = lugar(x.enDestino ? x.enDestino.suc : x.origen), f = String(x.viaje.fecha).slice(0, 10)
+      if (yaNoVa(paso[u.unidad + f] ||= PASO.all(u.unidad, f), destino, lugar(clave), f)) continue
+      ;(out[u.unidad] ||= []).push({ sucursal: clave, origen: lugar(clave), folio: x.folio, destino, fecha: x.viaje.fecha, estado: x.enDestino?.estado || x.estado })
     }
   }
   return out

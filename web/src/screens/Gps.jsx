@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { Search, X, ChevronLeft, Crosshair, Route, MapPin, Package, Mountain, Globe2, TrafficCone } from 'lucide-react'
+import { Search, X, ChevronLeft, Crosshair, Route, MapPin, Package, Globe2, TrafficCone, Flag, Maximize2 } from 'lucide-react'
 import { SUCURSAL, SUCURSALES_REALES } from '../data'
 import { coordSuc } from '../carrusel'
+import { coordenadas } from './Traspasos'
+import { ruta, tiempo } from '../bodega/MapaRuta'
 import { situacion, estadoUnidad, visto, COLOR, sucursalDeUnidad, km, anda, vehiculoDe, tramo, motor, velocidadDe } from '../gps'
 
 // Módulo GPS: dónde está cada unidad en este momento. Búsqueda por nombre, modelo o placa; al elegir una se sigue en vivo.
@@ -11,8 +13,8 @@ const BASE = import.meta.env.BASE_URL
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 export const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1)
 const fmt = (n) => Math.round(n).toLocaleString('es-MX')
-const ORDEN = { en: 0, detenida: 1, sinsenal: 2 }
-const FILTROS = [['todas', 'Todas'], ['en', 'En movimiento'], ['detenida', 'Detenidas'], ['sinsenal', 'Sin señal']]
+const ORDEN = { en: 0, encendida: 1, apagada: 2, sinsenal: 3 }
+const FILTROS = [['todas', 'Todas'], ['en', 'En movimiento'], ['encendida', 'Paradas con motor'], ['apagada', 'Apagadas'], ['sinsenal', 'Sin señal']]
 export const camionSvg = (t) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`
 
 // Última posición de todas las unidades; se vuelve a pedir cada minuto
@@ -60,13 +62,26 @@ export function cercaDe(u) {
   return !mejor ? '' : mejor.d < 1.5 ? `En ${mejor.nombre}` : `A ${fmt(mejor.d)} km de ${mejor.nombre}`
 }
 
+// A dónde va: el traspaso más reciente que lleva y todavía no se recibe (si van varios al mismo lugar, se juntan)
+export function destinoDe(u) {
+  const pend = (u?.lleva || []).filter((x) => !/recibido/i.test(x.estado || '')).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
+  const c = pend[0] && coordenadas(pend[0].destino)
+  return c ? { ...c, folios: pend.filter((x) => x.destino === pend[0].destino).map((x) => x.folio) } : null
+}
+const horaLlegada = (h) => {
+  const f = new Date(Date.now() + h * 3600e3), hoy = f.toDateString() === new Date().toDateString()
+  return `${hoy ? '' : f.toLocaleDateString('es-MX', { weekday: 'long' }) + ' '}${f.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}`
+}
+
 export default function Gps({ elegida }) {
   const flota = useFlota()
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState('todas')
   const [suc, setSuc] = useState('')
   const [seguir, setSeguir] = useState(true)
-  const [verRecorrido, setVerRecorrido] = useState(true)
+  const [verRecorrido, setVerRecorrido] = useState(false)
+  const [camino, setCamino] = useState(null) // ruta de donde va a su destino: { km, horas }
+  const [enfoque, setEnfoque] = useState(null) // 'ruta' o 'unidad': mueve la cámara
 
   const [detalle, recorrido] = useUnidadViva(elegida)
   useEffect(() => setSeguir(true), [elegida])
@@ -81,13 +96,16 @@ export default function Gps({ elegida }) {
       .sort((a, b) => ORDEN[situacion(a)] - ORDEN[situacion(b)] || a.nombre.localeCompare(b.nombre))
   }, [todas, q, filtro, suc])
   const sel = elegida && todas.find((u) => u.unidad === elegida)
+  const destino = useMemo(() => destinoDe(sel), [sel?.unidad, JSON.stringify(sel?.lleva)]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setCamino(null), [elegida, destino?.nombre])
   const elegir = (id) => { location.hash = id ? `#/gps/${id}` : '#/gps' }
 
   return (
     <div className="relative flex flex-col gap-4 lg:block lg:h-[calc(100vh-4.5rem)] lg:rounded-2xl lg:overflow-hidden lg:border lg:border-linea">
-      <MapaGps unidades={lista} sel={sel} recorrido={verRecorrido ? recorrido : []} seguir={seguir} onElegir={elegir} onMover={() => setSeguir(false)} />
+      <MapaGps unidades={lista} sel={sel} recorrido={verRecorrido ? recorrido : []} seguir={seguir} onElegir={elegir} onMover={() => setSeguir(false)}
+        destino={destino} camino={camino} onCamino={setCamino} enfoque={enfoque} />
       <section className="flex flex-col min-h-0 bg-white rounded-2xl border border-linea overflow-hidden lg:absolute lg:left-3 lg:top-3 lg:bottom-3 lg:w-[370px] lg:bg-white/95 lg:backdrop-blur lg:shadow-2xl lg:shadow-black/30 lg:border-white/60 z-10">
-        {sel ? <Detalle u={sel} recorrido={recorrido} seguir={seguir} setSeguir={setSeguir} verRecorrido={verRecorrido} setVerRecorrido={setVerRecorrido} volver={() => elegir(null)} /> : (
+        {sel ? <Detalle u={sel} recorrido={recorrido} destino={destino} camino={camino} enfocar={(k) => { setEnfoque({ k, n: Date.now() }); setSeguir(k === 'unidad') }} seguir={seguir} setSeguir={setSeguir} verRecorrido={verRecorrido} setVerRecorrido={setVerRecorrido} volver={() => elegir(null)} /> : (
           <>
             <header className="p-4 pb-3 border-b border-linea space-y-3">
               <div>
@@ -144,7 +162,7 @@ export default function Gps({ elegida }) {
 const iniciales = (t) => t.split(',')[0].trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
 const fechaCorta = (f) => new Date(f + 'T12:00').toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 
-function Detalle({ u, recorrido, seguir, setSeguir, verRecorrido, setVerRecorrido, volver }) {
+function Detalle({ u, recorrido, destino, camino, enfocar, seguir, setSeguir, verRecorrido, setVerRecorrido, volver }) {
   const s = situacion(u), v = vehiculoDe(u.modelo)
   const recorridoKm = recorrido.reduce((t, p, i) => (i ? t + km(recorrido[i - 1], p) : 0), 0)
   const datos = [
@@ -177,6 +195,20 @@ function Detalle({ u, recorrido, seguir, setSeguir, verRecorrido, setVerRecorrid
         )}
         <p className="mt-3 inline-flex items-center gap-2 font-semibold"><span className="size-3 rounded-full" style={{ background: COLOR[s] }} aria-hidden />{estadoUnidad(u)}</p>
         <p className="mt-1 text-sm text-gris flex items-center gap-1.5"><MapPin size={15} aria-hidden />{cercaDe(u)}</p>
+        {destino && (
+          <div className="mt-3 rounded-xl bg-[#0F1E3D] text-white p-3">
+            <div className="flex items-start gap-2.5">
+              <span className="size-9 rounded-lg bg-etiqueta text-negro grid place-items-center shrink-0"><Flag size={18} aria-hidden /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] text-white/60">Va a</div>
+                <div className="font-bold text-lg leading-tight">{destino.nombre}</div>
+                <div className="text-sm text-white/80 num">{!camino ? 'Calculando ruta…' : camino.km < 1 ? 'Ya está llegando' : <>Faltan {fmt(camino.km)} km, {tiempo(camino.horas)}. Llega aprox. <b className="text-etiqueta">{horaLlegada(camino.horas)}</b></>}</div>
+                <div className="text-xs text-white/50 mt-0.5 truncate">Lleva {destino.folios.join(', ')}</div>
+              </div>
+            </div>
+            <button onClick={() => enfocar('ruta')} className="mt-2.5 h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-semibold inline-flex items-center gap-1.5"><Maximize2 size={15} />Ver ruta completa</button>
+          </div>
+        )}
         {u.falla && <p className="mt-2 text-xs text-exceso">No se pudo consultar al momento; se muestra la última posición conocida.</p>}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 p-4 border-b border-linea">
@@ -195,17 +227,14 @@ function Detalle({ u, recorrido, seguir, setSeguir, verRecorrido, setVerRecorrid
         ) : <p className="text-sm text-gris">No tiene traspasos registrados en los últimos 3 días.</p>}
       </div>
       <div className="p-4 flex flex-wrap gap-2">
-        <button aria-pressed={seguir} onClick={() => setSeguir(!seguir)} className={`h-10 px-3.5 rounded-lg border text-sm font-semibold inline-flex items-center gap-1.5 ${seguir ? 'bg-azul text-white border-azul' : 'bg-white border-linea hover:border-azul'}`}><Crosshair size={16} />Seguir en el mapa</button>
+        <button aria-pressed={seguir} onClick={() => (seguir ? setSeguir(false) : enfocar('unidad'))} className={`h-10 px-3.5 rounded-lg border text-sm font-semibold inline-flex items-center gap-1.5 ${seguir ? 'bg-azul text-white border-azul' : 'bg-white border-linea hover:border-azul'}`}><Crosshair size={16} />Seguir en el mapa</button>
         <button aria-pressed={verRecorrido} onClick={() => setVerRecorrido(!verRecorrido)} className={`h-10 px-3.5 rounded-lg border text-sm font-semibold inline-flex items-center gap-1.5 ${verRecorrido ? 'bg-azul text-white border-azul' : 'bg-white border-linea hover:border-azul'}`}><Route size={16} />Recorrido de hoy</button>
       </div>
     </div>
   )
 }
 
-// Con relieve no se puede acercar más: las alturas llegan hasta el nivel 12 y más de 3 niveles encima se pierden (pantalla oscura)
-const CERCA_3D = 15
-
-// ---- Mapa 3D: globo terráqueo con imagen satelital, relieve, tráfico y cámara que sigue a la unidad ----
+// ---- Mapa: globo terráqueo con imagen satelital, tráfico y cámara que sigue a la unidad ----
 const ORIGEN = typeof location !== 'undefined' ? location.origin : ''
 const RUMBOS = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste']
 const rumboTxt = (g) => (g == null ? '' : RUMBOS[Math.round(((g % 360) + 360) % 360 / 45) % 8])
@@ -221,7 +250,7 @@ function estilo(satelite) {
       calles: { type: 'raster', tiles: [`${api}/calles/{z}/{x}/{y}`], tileSize: 256, maxzoom: 19 },
       plano: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap' },
       trafico: { type: 'raster', tiles: [`${api}/trafico/{z}/{x}/{y}.png`], tileSize: 256, minzoom: 6, maxzoom: 18 },
-      relieve: { type: 'raster-dem', tiles: [`${api}/relieve/{z}/{x}/{y}`], encoding: 'terrarium', tileSize: 512, maxzoom: 12, attribution: '© Mapterhorn' }, // en México hay relieve hasta el nivel 12; más cerca se estira
+      camino: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       rastro: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers: [
@@ -230,6 +259,8 @@ function estilo(satelite) {
       { id: 'satelite', type: 'raster', source: 'satelite', layout: { visibility: satelite ? 'visible' : 'none' } },
       { id: 'calles', type: 'raster', source: 'calles', minzoom: 5, layout: { visibility: satelite ? 'visible' : 'none' } },
       { id: 'trafico', type: 'raster', source: 'trafico', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.9 } },
+      { id: 'camino-orilla', type: 'line', source: 'camino', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0F1E3D', 'line-width': 10, 'line-opacity': 0.8 } },
+      { id: 'camino', type: 'line', source: 'camino', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3B8BFF', 'line-width': 5.5 } },
       { id: 'rastro-sombra', type: 'line', source: 'rastro', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0F1E3D', 'line-width': 9, 'line-opacity': 0.45 } },
       { id: 'rastro', type: 'line', source: 'rastro', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#3BE07E', 'line-width': 4.5 } },
     ],
@@ -248,7 +279,7 @@ function pintarUnidad(el, u, elegida) {
   el.setAttribute('aria-label', `${u.nombre}: ${estadoUnidad(u)}`)
 }
 
-function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
+function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover, destino, camino, onCamino, enfoque }) {
   const caja = useRef(null), ref = useRef({ marcas: new Map() }), cb = useRef({})
   cb.current = { onElegir, onMover, seguir, recorrido, selId: sel?.unidad }
   // Avance suave: cada marcador camina de donde está a su nueva posición. La elegida tarda lo mismo que tardó su señal
@@ -281,31 +312,17 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
     if (!ref.current.raf) ref.current.raf = requestAnimationFrame(cuadro)
   }
   const [listo, setListo] = useState(false)
-  const [tresD, setTresD] = useState(false) // plano por defecto: va más ligero; el botón 3D lo inclina
   const [satelite, setSatelite] = useState(true)
   const [trafico, setTrafico] = useState(false)
   const [haySat, setHaySat] = useState(true)
 
   useEffect(() => {
-    const m = new maplibregl.Map({ container: caja.current, style: estilo(true), center: [-101, 21], zoom: 1.6, pitch: 0, maxPitch: 80, attributionControl: { compact: true } })
-    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right')
+    const m = new maplibregl.Map({ container: caja.current, style: estilo(true), center: [-101, 21], zoom: 1.6, pitch: 0, maxPitch: 0, dragRotate: false, pitchWithRotate: false, attributionControl: { compact: true } })
+    m.touchZoomRotate.disableRotation()
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
     if (innerWidth >= 1024) m.setPadding({ left: 390, top: 0, right: 0, bottom: 0 }) // el panel de la lista tapa la izquierda
     m.on('dragstart', () => cb.current.onMover())
-    m.on('load', () => { m.setTerrain({ source: 'relieve', exaggeration: 1.4 }); setListo(true) })
-    // Si el relieve no llega, se quita (sin alturas el mapa se vería vacío); el mapa sigue inclinado
-    // Al terminar un vuelo la cámara conserva la altura del terreno de donde salió; si el suelo quedó por encima se vería todo oscuro
-    let ultimoAjuste = 0
-    const ajustarAltura = () => {
-      if (!m.getTerrain() || m.isMoving() || Date.now() - ultimoAjuste < 1500) return // freno: el salto también dispara 'moveend'
-      const suelo = m.queryTerrainElevation(m.getCenter())
-      // de cerca, suelo 0 = las alturas de aquí no se pidieron porque la cámara quedó "bajo tierra": un salto mínimo las vuelve a calcular;
-      // al recalcular, el mapa corre su centro para no mover la cámara, así que luego se regresa al punto donde estaba
-      if (m.getZoom() >= 13 && (!suelo || Math.abs(suelo - m.transform.elevation) > 30)) { ultimoAjuste = Date.now(); const c = m.getCenter(), z = m.getZoom(); m.jumpTo({ zoom: z - 0.01 }); m.once('idle', () => { if (m.isMoving()) return; ultimoAjuste = Date.now(); m.jumpTo({ center: c, zoom: z }) }) }
-    }
-    m.on('moveend', ajustarAltura)
-    m.on('sourcedata', (e) => { if (e.sourceId === 'relieve' && e.isSourceLoaded) ajustarAltura() })
-    let fallos = 0
-    m.on('error', (e) => { if (e.sourceId === 'relieve' && ++fallos === 3) { ref.current.sinRelieve = true; m.setTerrain(null) } })
+    m.on('load', () => setListo(true))
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 18, className: 'pop-gps' })
     // Sucursales: punto amarillo y su nombre al acercarse
     const marcasSuc = SUCURSALES_REALES.map((s) => {
@@ -326,7 +343,7 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
     return () => { cancelAnimationFrame(ref.current.raf); anim.current.clear(); obs.disconnect(); m.remove(); ref.current.marcas.clear() }
   }, [])
 
-  // Capas: satélite o plano, tráfico, 3D (inclinación y relieve)
+  // Capas: satélite o plano y tráfico
   useEffect(() => {
     const { m } = ref.current
     if (!listo) return
@@ -335,14 +352,6 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
     m.setLayoutProperty('plano', 'visibility', satelite ? 'none' : 'visible')
     m.setLayoutProperty('trafico', 'visibility', trafico ? 'visible' : 'none')
   }, [listo, satelite, trafico])
-  useEffect(() => {
-    const { m } = ref.current
-    if (!listo) return
-    m.setTerrain(tresD && !ref.current.sinRelieve ? { source: 'relieve', exaggeration: 1.4 } : null)
-    m.setMaxZoom(tresD ? CERCA_3D : 19)
-    m.easeTo({ pitch: tresD ? (m.getZoom() > 9 ? 62 : 40) : 0, duration: 900 })
-  }, [listo, tresD])
-
   // Unidades como marcadores HTML (se mueven sin volver a crearse)
   useEffect(() => {
     const { m, marcas, popup } = ref.current
@@ -379,28 +388,65 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
     const { m } = ref.current
     if (!listo) return
     if (sel) {
-      // En dos tiempos: vuela a la zona, espera el relieve de ahí y baja inclinada hasta la unidad (si no, la cámara queda bajo el terreno)
-      const rumbo = anda(sel) && sel.rumbo != null ? sel.rumbo : m.getBearing(), destino = lado(sel), vuelo = ++ref.current.vuelo || (ref.current.vuelo = 1)
-      if (!tresD) { m.flyTo({ center: destino, zoom: 16.2, pitch: 0, bearing: 0, duration: primera.current ? 3500 : 2200, essential: true }); primera.current = false; return } // plano: un solo vuelo
-      m.flyTo({ center: destino, zoom: Math.min(m.getZoom() > 11 ? m.getZoom() : 12, 12), pitch: 45, bearing: rumbo, duration: primera.current ? 3500 : 2200, essential: true })
-      m.once('moveend', () => m.once('idle', () => {
-        if (ref.current.vuelo !== vuelo) return // ya eligieron otra
-        m.easeTo({ center: destino, zoom: tresD ? CERCA_3D : 16.2, pitch: tresD ? 62 : 0, bearing: rumbo, duration: 1800, essential: true })
-      }))
+      if (destino) encuadrarRuta([lado(sel), [destino.lng, destino.lat]], primera.current ? 3500 : 2200) // con destino: la ruta completa, como en las apps de viaje
+      else m.flyTo({ center: lado(sel), zoom: 16.2, pitch: 0, bearing: 0, duration: primera.current ? 3500 : 2200, essential: true })
     } else if (unidades.length > 1) {
       const b = new maplibregl.LngLatBounds()
       unidades.forEach((u) => b.extend(lado(u)))
       const cam = m.cameraForBounds(b, { padding: 60 })
-      if (cam) m.flyTo({ ...cam, zoom: cam.zoom - (tresD ? 0.4 : 0), pitch: tresD ? 35 : 0, bearing: 0, duration: primera.current ? 4500 : 2000, essential: true })
+      if (cam) m.flyTo({ ...cam, pitch: 0, bearing: 0, duration: primera.current ? 4500 : 2000, essential: true })
     } else return
     primera.current = false
-  }, [id, listo, unidades.length > 1]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Lejos (zoom ≤ 10) todavía va el vuelo de llegada: no se interrumpe.
-  // Mientras se sigue, la cámara acompaña a la unidad y gira hacia donde va
+  }, [id, listo, unidades.length > 1, destino?.nombre]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Lejos (zoom ≤ 10) todavía va el vuelo de llegada o se ve la ruta completa: no se interrumpe.
+  // Mientras se sigue, la cámara acompaña a la unidad
   useEffect(() => {
     const { m } = ref.current
-    if (listo && sel && seguir && !m.isMoving() && m.getZoom() > 10) m.easeTo({ center: ref.current.marcas.get(sel.unidad)?.getLngLat() || lado(sel), bearing: tresD && anda(sel) && sel.rumbo != null ? sel.rumbo : m.getBearing(), duration: 1500 }) // en plano no gira el mapa
+    if (listo && sel && seguir && !m.isMoving() && m.getZoom() > 10) m.easeTo({ center: ref.current.marcas.get(sel.unidad)?.getLngLat() || lado(sel), duration: 1500 })
   }, [sel?.lat, sel?.lng, seguir]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Botones del panel: ver la ruta completa o acercarse a la unidad
+  useEffect(() => {
+    const { m } = ref.current
+    if (!listo || !sel || !enfoque) return
+    if (enfoque.k === 'ruta' && destino) encuadrarRuta(ref.current.caminoPts || [lado(sel), [destino.lng, destino.lat]], 1500)
+    else m.flyTo({ center: ref.current.marcas.get(sel.unidad)?.getLngLat() || lado(sel), zoom: 16.2, duration: 1800, essential: true })
+  }, [enfoque]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Destino: bandera en el lugar al que va
+  useEffect(() => {
+    const { m } = ref.current
+    if (!listo) return
+    ref.current.meta?.remove(); ref.current.meta = null
+    if (!sel || !destino) { m.getSource('camino').setData({ type: 'FeatureCollection', features: [] }); ref.current.caminoDe = null; ref.current.caminoPts = null; return }
+    const el = document.createElement('div')
+    el.className = 'meta-gps'
+    el.innerHTML = `<b>${esc(destino.nombre)}</b><svg width="34" height="46" viewBox="0 0 24 32" aria-hidden="true"><path d="M12 0C5.4 0 0 5.3 0 11.9 0 20.8 12 32 12 32s12-11.2 12-20.1C24 5.3 18.6 0 12 0z" fill="#E32323" stroke="#fff" stroke-width="1.5"/><circle cx="12" cy="11.5" r="4.5" fill="#fff"/></svg>` // pin rojo de siempre: la punta marca el lugar
+    ref.current.meta = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([destino.lng, destino.lat]).addTo(m)
+  }, [listo, sel?.unidad, destino?.nombre]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Ruta para camión de donde va hasta su destino: se recalcula cada 3 min o si avanzó más de 1 km (lo que falta, como en las apps de viaje)
+  useEffect(() => {
+    const r = ref.current
+    if (!listo || !sel || !destino || sel.lat == null) return
+    const clave = `${sel.unidad}>${destino.nombre}`, previo = r.caminoDe
+    if (previo?.clave === clave && Date.now() - previo.t < 180e3 && km(previo, sel) < 1) return
+    r.caminoDe = { clave, t: Date.now(), lat: sel.lat, lng: sel.lng }
+    const ctl = new AbortController()
+    const pintar = (pts, x) => {
+      r.caminoPts = pts
+      r.m.getSource('camino').setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: pts } }] })
+      onCamino(x)
+    }
+    ruta([[sel.lat, sel.lng], [destino.lat, destino.lng]], 1, ctl.signal)
+      .then((x) => pintar(x.coords.map(([la, ln]) => [ln, la]), { km: x.km, horas: x.horas }))
+      .catch(() => { if (!ctl.signal.aborted) { const d = km(sel, destino); pintar([lado(sel), [destino.lng, destino.lat]], { km: d, horas: d / 60 }) } }) // sin servicio de rutas: línea recta a 60 km/h
+    return () => { ctl.abort(); if (r.caminoDe?.clave === clave && Date.now() - r.caminoDe.t < 500) r.caminoDe = null }
+  }, [listo, sel?.unidad, sel?.lat, sel?.lng, destino?.nombre]) // eslint-disable-line react-hooks/exhaustive-deps
+  const encuadrarRuta = (pts, duration) => {
+    const b = new maplibregl.LngLatBounds()
+    pts.forEach((p) => b.extend(p))
+    ref.current.m.fitBounds(b, { padding: { top: 110, bottom: 120, left: 70, right: 110 }, maxZoom: 15, duration, essential: true })
+  }
 
   useEffect(() => {
     const { m } = ref.current
@@ -416,7 +462,6 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
     <div className="relative h-[60vh] lg:h-auto lg:absolute lg:inset-0 rounded-2xl lg:rounded-none overflow-hidden bg-[#0a1633] mapa-gps">
       <div ref={caja} style={{ position: 'absolute', inset: 0 }} role="region" aria-label="Mapa de las unidades" />{/* estilo en línea: la hoja del mapa le pone position: relative */}
       <div className="absolute top-3 right-3 z-10 flex rounded-xl overflow-hidden shadow-lg shadow-black/30 divide-x divide-linea" role="group" aria-label="Vista del mapa">
-        <Boton on={tresD} set={setTresD} titulo="Inclinar el mapa y ver el relieve"><Mountain size={16} />3D</Boton>
         {haySat && <Boton on={satelite} set={setSatelite} titulo="Imagen satelital o plano de calles"><Globe2 size={16} />Satélite</Boton>}
         {haySat && <Boton on={trafico} set={setTrafico} titulo="Tráfico en vivo"><TrafficCone size={16} />Tráfico</Boton>}
       </div>
@@ -430,9 +475,15 @@ function MapaGps({ unidades, sel, recorrido, seguir, onElegir, onMover }) {
             <div className="text-[11px] text-white/60 whitespace-nowrap">{anda(sel) && sel.rumbo != null ? 'Va hacia el' : 'Situación'}</div>
             <div className={`font-bold text-lg leading-tight capitalize-first ${anda(sel) ? 'text-[#5BE08F]' : ''}`}>{anda(sel) ? (sel.rumbo != null ? rumboTxt(sel.rumbo) : 'En movimiento') : 'Detenida'}</div>
           </div>
+          {destino && camino && camino.km >= 1 && (
+            <div className="px-4 py-2 border-r border-white/15">
+              <div className="text-[11px] text-white/60 whitespace-nowrap">Llega a {destino.nombre}</div>
+              <div className="font-bold text-lg leading-tight text-etiqueta num whitespace-nowrap">{horaLlegada(camino.horas)}</div>
+            </div>
+          )}
           <div className="px-4 py-2">
             <div className="text-[11px] text-white/60">Motor</div>
-            <div className={`font-bold text-lg leading-tight ${motor(sel) ? 'text-[#5BE08F]' : ''}`}>{motor(sel) == null ? '—' : motor(sel) ? 'Encendido' : 'Apagado'}</div>
+            <div className={`font-bold text-lg leading-tight ${motor(sel) ? 'text-[#5BE08F]' : motor(sel) === false ? 'text-[#FF6B6B]' : ''}`}>{motor(sel) == null ? '—' : motor(sel) ? 'Encendido' : 'Apagado'}</div>
           </div>
         </div>
       )}

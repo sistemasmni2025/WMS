@@ -282,3 +282,8 @@ button, a, [role="button"] { cursor: pointer; }
 .mapa-gps .cerca .suc-gps b, .cerca .suc-gps b { display: inline; }
 .pop-gps .maplibregl-popup-content { font: 500 13px/1.35 "Saira", system-ui; color: #0f1e3d; border-radius: 10px; padding: 7px 10px; box-shadow: 0 8px 24px -8px rgba(0,0,0,.5); }
 .mapa-gps .maplibregl-ctrl-group { border-radius: 12px; overflow: hidden; }
+
+/* Destino de la unidad en el GPS: pin rojo con el nombre, como el punto de llegada de las apps de viaje */
+.meta-gps { display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 6 }
+.meta-gps b { font: 800 13px Saira, system-ui; color: #0F1E3D; background: #fff; border: 2px solid #0F1E3D; border-radius: 8px; padding: 2px 8px; white-space: nowrap; box-shadow: 0 6px 16px -6px rgba(0, 0, 0, .6) }
+.meta-gps svg { margin-top: 3px; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .55)) }

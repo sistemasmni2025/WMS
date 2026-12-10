@@ -84,3 +84,4 @@ db.exec('CREATE TABLE IF NOT EXISTS levantamiento_cierre (sucursal TEXT PRIMARY 
 // GPS de las unidades (preparado; aún no hay equipos): cada posición que manden, ligada al folio que llevan
 db.exec("CREATE TABLE IF NOT EXISTS gps_posicion (id INTEGER PRIMARY KEY, unidad TEXT NOT NULL, sucursal TEXT, folio TEXT, lat REAL NOT NULL, lng REAL NOT NULL, velocidad REAL, rumbo REAL, ts TEXT NOT NULL, recibido TEXT NOT NULL DEFAULT (datetime('now', 'localtime')))")
 db.exec('CREATE INDEX IF NOT EXISTS gps_folio ON gps_posicion (sucursal, folio, ts)')
+db.exec('CREATE INDEX IF NOT EXISTS gps_unidad_ts ON gps_posicion (unidad, ts)')
