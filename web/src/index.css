@@ -274,3 +274,11 @@ button, a, [role="button"] { cursor: pointer; }
 .leaflet-tooltip.tip-red { font: 700 12px/1.2 "Saira", system-ui; color: #0f1e3d; background: #fff; border: 2px solid #27509b; border-radius: 8px; padding: 1px 7px; box-shadow: 0 4px 10px -4px rgba(15,30,61,.45); }
 .leaflet-tooltip.tip-destino { background: #fce500; border-color: #0f1e3d; }
 .leaflet-tooltip.tip-red::before { display: none; }
+
+/* Módulo GPS (mapa 3D): sucursales y globo de información */
+.suc-gps { display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.suc-gps span { width: 12px; height: 12px; border-radius: 50%; background: #fce500; border: 2px solid #0f1e3d; box-shadow: 0 0 0 3px rgba(252,229,0,.35); }
+.suc-gps b { display: none; font: 700 12px/1.2 "Saira", system-ui; color: #fff; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); white-space: nowrap; }
+.mapa-gps .cerca .suc-gps b, .cerca .suc-gps b { display: inline; }
+.pop-gps .maplibregl-popup-content { font: 500 13px/1.35 "Saira", system-ui; color: #0f1e3d; border-radius: 10px; padding: 7px 10px; box-shadow: 0 8px 24px -8px rgba(0,0,0,.5); }
+.mapa-gps .maplibregl-ctrl-group { border-radius: 12px; overflow: hidden; }

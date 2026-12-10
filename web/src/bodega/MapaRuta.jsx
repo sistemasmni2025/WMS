@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Play, Square, TrafficCone } from 'lucide-react'
+import { anda, situacion, COLOR, tramo } from '../gps'
 
 // Mapa real del traspaso o pedido: calles de OpenStreetMap (se mueve, hace zoom y muestra nombres de calles al acercarse)
 // y dos rutas PARA CAMIÓN calculadas con Valhalla: por cuota y evitando casetas, con km y tiempo de cada una.
@@ -29,12 +30,13 @@ const punto = (color, txt) => L.divIcon({
     <div style="background:#fff;border:2px solid ${color};border-radius:10px;padding:3px 8px;font:700 13px Saira,system-ui;color:#0F1E3D;white-space:nowrap;box-shadow:0 4px 12px -4px rgba(15,30,61,.4)">${txt}</div>
     <div style="width:14px;height:14px;border-radius:50%;background:${color};border:3px solid #fff;margin-top:4px;box-shadow:0 2px 6px rgba(15,30,61,.4)"></div></div>`,
 })
-const camion = L.divIcon({
+const camion = iconoCamion('#27509B')
+function iconoCamion(color) { return L.divIcon({
   className: '',
   iconSize: [0, 0],
-  html: `<div style="transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:#27509B;border:3px solid #FCE500;display:grid;place-items:center;box-shadow:0 6px 16px -4px rgba(15,30,61,.6)">
+  html: `<div style="transform:translate(-50%,-50%);width:40px;height:40px;border-radius:50%;background:${color};border:3px solid #FCE500;display:grid;place-items:center;box-shadow:0 6px 16px -4px rgba(15,30,61,.6)">
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg></div>`,
-})
+}) }
 
 // Polilínea codificada de Valhalla (precisión 6)
 export function decodificar(txt, prec = 6) {
@@ -63,13 +65,15 @@ export const ruta = (puntos, tolls, signal) => fetch(`${VALHALLA}?json=${encodeU
 
 export const tiempo = (h) => (h == null ? '' : h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')} min`)
 
-export default function MapaRuta({ origen, destino, escala, etapa, posiciones }) {
+// unidad: la unidad que lo lleva, con su última señal (se actualiza sola cada 30 s); se mueve suave de una señal a la siguiente
+export default function MapaRuta({ origen, destino, escala, etapa, posiciones, unidad, sinGps }) {
   const caja = useRef(null), ref = useRef({})
   const [rutas, setRutas] = useState(null) // { cuota, libre } o { recta }
   const [ver, setVer] = useState('cuota')
-  const [anda, setAnda] = useState(false)
+  const [andando, setAndando] = useState(false)
   const [trafico, setTrafico] = useState(null) // null = sin clave de TomTom; true/false = capa prendida
   const [incidentes, setIncidentes] = useState([])
+  const conGps = !!(posiciones?.length || unidad?.lat != null)
 
   useEffect(() => {
     const mapa = L.map(caja.current, { zoomControl: false, scrollWheelZoom: true })
@@ -92,15 +96,6 @@ export default function MapaRuta({ origen, destino, escala, etapa, posiciones })
     obs.observe(caja.current)
     encuadre(todos)
 
-    const gps = (posiciones || []).filter((p) => p.lat && p.lng)
-    if (gps.length) { // posiciones reales: rastro y camión en la última
-      L.polyline(gps.map((p) => [p.lat, p.lng]), { color: '#1E9E5A', weight: 4 }).addTo(mapa)
-      L.marker([gps.at(-1).lat, gps.at(-1).lng], { icon: camion, zIndexOffset: 800 }).addTo(mapa)
-    } else {
-      if (etapa === 'embarque') L.marker(a, { icon: camion, zIndexOffset: 500 }).addTo(mapa)
-      if (etapa === 'recibido') L.marker(b, { icon: camion, zIndexOffset: 500 }).addTo(mapa)
-    }
-
     const capas = {}
     ref.current = { mapa, capas }
     const ctl = new AbortController()
@@ -118,7 +113,7 @@ export default function MapaRuta({ origen, destino, escala, etapa, posiciones })
       if (cuota) {
         // Ruta en amarillo con orilla oscura: resalta sobre cualquier fondo del mapa
         capas.halo = L.polyline(cuota.coords, { color: '#0F1E3D', weight: 11, opacity: 0.75 }).addTo(mapa)
-        capas.cuota = L.polyline(cuota.coords, { color: '#FCE500', weight: 6, className: etapa === 'transito' && !gps.length ? 'ruta-viva' : '' }).addTo(mapa)
+        capas.cuota = L.polyline(cuota.coords, { color: '#FCE500', weight: 6, className: etapa === 'transito' && !conGps ? 'ruta-viva' : '' }).addTo(mapa)
       }
       encuadre([...(cuota?.coords || []), ...(libre?.coords || [])])
       setRutas({ cuota, libre })
@@ -138,8 +133,37 @@ export default function MapaRuta({ origen, destino, escala, etapa, posiciones })
       }).catch(() => {})
       if (!cuota) setVer('libre')
     })
-    return () => { ctl.abort(); obs.disconnect(); clearInterval(ref.current.anim); mapa.remove() }
-  }, [origen.lat, origen.lng, destino.lat, destino.lng, origen.nombre, destino.nombre, escala?.lat, escala?.lng, escala?.nombre, etapa, posiciones])
+    return () => { ctl.abort(); obs.disconnect(); clearInterval(ref.current.anim); cancelAnimationFrame(ref.current.raf); mapa.remove() }
+  }, [origen.lat, origen.lng, destino.lat, destino.lng, origen.nombre, destino.nombre, escala?.lat, escala?.lng, escala?.nombre, etapa, conGps])
+
+  // GPS real: rastro del viaje y la unidad donde va, sin volver a calcular rutas ni mover el encuadre en cada señal
+  useEffect(() => {
+    const r = ref.current, { mapa } = r
+    if (!mapa) return
+    const pts = (posiciones || []).filter((p) => p.lat && p.lng).map((p) => [p.lat, p.lng])
+    const ultima = unidad?.lat != null ? unidad : posiciones?.at(-1)
+    if (ultima && pts.at(-1)?.[0] !== ultima.lat) pts.push([ultima.lat, ultima.lng])
+    if (r.rastro) r.rastro.setLatLngs(pts); else if (pts.length > 1) r.rastro = L.polyline(pts, { color: '#1E9E5A', weight: 4 }).addTo(mapa)
+    if (!ultima) { // sin GPS: el camión se pinta por etapa
+      r.fijo?.remove()
+      const p = etapa === 'embarque' ? [origen.lat, origen.lng] : etapa === 'recibido' ? [destino.lat, destino.lng] : null
+      r.fijo = p && L.marker(p, { icon: camion, zIndexOffset: 500 }).addTo(mapa)
+      return
+    }
+    const icono = iconoCamion(unidad ? COLOR[situacion(unidad)] : '#27509B'), a = [ultima.lat, ultima.lng]
+    if (!r.vivo) { r.vivo = L.marker(a, { icon: icono, zIndexOffset: 800 }).addTo(mapa); r.ts = ultima.ts; return }
+    r.vivo.setIcon(icono)
+    const de = r.vivo.getLatLng(), t0 = performance.now()
+    const dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : unidad && anda(unidad) ? tramo(r.ts, ultima.ts) : 2500
+    r.ts = ultima.ts
+    cancelAnimationFrame(r.raf)
+    const paso = (t) => {
+      const k = dur ? Math.min(1, (t - t0) / dur) : 1
+      r.vivo.setLatLng([de.lat + (a[0] - de.lat) * k, de.lng + (a[1] - de.lng) * k])
+      if (k < 1) r.raf = requestAnimationFrame(paso)
+    }
+    r.raf = requestAnimationFrame(paso)
+  }, [posiciones, unidad?.lat, unidad?.lng, unidad?.ts, conGps, etapa, origen.lat, origen.lng, destino.lat, destino.lng, escala?.lat]) // mismas que el mapa: si se rehace, se repinta
 
   // Resalta la ruta elegida
   useEffect(() => {
@@ -162,15 +186,15 @@ export default function MapaRuta({ origen, destino, escala, etapa, posiciones })
   const recorrer = () => {
     const r = ref.current, pts = rutas?.[ver]?.coords
     clearInterval(r.anim); r.movil?.remove()
-    if (anda || !pts?.length) { setAnda(false); return }
-    setAnda(true)
+    if (andando || !pts?.length) { setAndando(false); return }
+    setAndando(true)
     r.movil = L.marker(pts[0], { icon: camion, zIndexOffset: 900 }).addTo(r.mapa)
     const paso = Math.max(1, Math.floor(pts.length / 300)) // ~10 s sin importar lo larga que sea la ruta
     let i = 0
     r.anim = setInterval(() => {
       i = Math.min(i + paso, pts.length - 1)
       r.movil.setLatLng(pts[i])
-      if (i >= pts.length - 1) { clearInterval(r.anim); setAnda(false) }
+      if (i >= pts.length - 1) { clearInterval(r.anim); setAndando(false) }
     }, 33)
   }
 
@@ -199,7 +223,7 @@ export default function MapaRuta({ origen, destino, escala, etapa, posiciones })
       <div className="absolute z-[500] bottom-3 left-3 flex flex-wrap items-center gap-2">
         {rutas && !rutas.recta && (
           <button type="button" onClick={recorrer} className="h-10 px-3.5 rounded-lg bg-azul text-white text-sm font-bold inline-flex items-center gap-2 shadow">
-            {anda ? <Square size={15} /> : <Play size={15} />}{anda ? 'Detener' : 'Ver recorrido'}
+            {andando ? <Square size={15} /> : <Play size={15} />}{andando ? 'Detener' : conGps ? 'Simular ruta' : 'Ver recorrido'}
           </button>
         )}
         {trafico !== null && (
@@ -207,7 +231,7 @@ export default function MapaRuta({ origen, destino, escala, etapa, posiciones })
             <TrafficCone size={15} />Tráfico{incidentes.length ? ` · ${incidentes.length} ${incidentes.length === 1 ? 'incidente' : 'incidentes'}` : ''}
           </button>
         )}
-        <span className="rounded-lg bg-white/95 shadow px-3 py-1.5 text-xs text-gris max-w-[340px]">{(posiciones || []).length ? 'Ubicación del GPS en vivo' : 'Sin GPS: el recorrido es una simulación; con GPS se verá el camión en vivo'}</span>
+        <span className="rounded-lg bg-white/95 shadow px-3 py-1.5 text-xs text-gris max-w-[340px]">{unidad?.lat != null ? `En vivo: ${unidad.nombre}, se actualiza cada 30 s. En verde, lo que ya recorrió` : conGps ? 'Recorrido real del GPS' : sinGps || 'Sin GPS: el recorrido es una simulación; con GPS se verá el camión en vivo'}</span>
       </div>
     </div>
   )

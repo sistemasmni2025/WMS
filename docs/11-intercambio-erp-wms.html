@@ -95,7 +95,7 @@ footer{color:var(--gris);font-size:14px}
         <li><b>Web service SOAP con WSDL</b>: GeneXus 9 lo importa y crea solo los SDT y las llamadas.</li>
         <li><b>Múltiple</b> = varios pedidos que se cotejan, acomodan y marcan zona juntos en piso. <b>Individual</b> = un pedido.</li>
         <li>Al terminar en piso, <b>el WMS le manda el resultado al ERP</b>; si no lo alcanza, reintenta.</li>
-        <li><b>Consecutivo general</b>: no depende de la sucursal.</li>
+        <li><b>Consecutivo de cada sucursal</b>: el ERP manda el que ya lleva; el WMS identifica cada movimiento por Sucursal + IdConsecutivo.</li>
       </ul>
     </div>
   </div>
@@ -127,7 +127,7 @@ footer{color:var(--gris);font-size:14px}
     <div class="endpoints">
       <div class="ep"><span class="m">WSDL</span><code>http://172.16.71.200:4200/wms/api/erp/ws?wsdl</code><p class="meta">Se importa en GeneXus 9: Tools › Application Integration › WSDL Import. En producción cambia solo la dirección.</p></div>
       <div class="ep"><span class="m">ERP → WMS</span><code>EnviarMovimientos</code><p class="meta">Pasos 1 y 2. Manda Movimientos, recibe Acuses.</p></div>
-      <div class="ep"><span class="m">ERP → WMS</span><code>CancelarMovimientos</code><p class="meta">Cancela lo que todavía no se empieza en piso.</p></div>
+      <div class="ep"><span class="m">ERP → WMS</span><code>CancelarMovimientos</code><p class="meta">Cancela lo que todavía no se empieza en piso. Cada Id lleva IdConsecutivo y Sucursal.</p></div>
       <div class="ep erp"><span class="m">WMS → ERP</span><code>WmsRecibirResultados</code><p class="meta">Pasos 4 y 5. Procedimiento del ERP expuesto como web service: recibe los resultados y contesta qué aplicó.</p></div>
       <div class="ep"><span class="m">Respaldo</span><code>ConsultarResultados · ConfirmarResultados</code><p class="meta">Por si el web service del ERP estuvo caído: pide lo pendiente y lo confirma.</p></div>
     </div>
@@ -153,7 +153,7 @@ footer{color:var(--gris);font-size:14px}
       <div class="scroll"><table>
         <thead><tr><th>Campo</th><th>Tipo</th><th>Oblig.</th><th>Qué es</th></tr></thead>
         <tbody>
-          <tr><td>IdConsecutivo</td><td class="t">N(10)</td><td class="o">Sí</td><td>Consecutivo general del ERP; no se repite nunca. Si llega repetido, no se registra dos veces.</td></tr>
+          <tr><td>IdConsecutivo</td><td class="t">N(10)</td><td class="o">Sí</td><td>Consecutivo de la sucursal en el ERP (el que ya lleva). No se repite dentro de la misma sucursal; dos sucursales sí pueden tener el mismo número. Si llega repetido en la misma sucursal, no se registra dos veces.</td></tr>
           <tr><td>Sucursal</td><td class="t">C(10)</td><td class="o">Sí</td><td>Dónde se atiende: SMN18, BCE…</td></tr>
           <tr><td>Tipo</td><td class="t">C(10)</td><td class="o">Sí</td><td>CHECKIN o CHECKOUT.</td></tr>
           <tr><td>FechaProgramada</td><td class="t">DateTime</td><td class="o">No</td><td>Cuándo se espera que llegue o salga.</td></tr>
@@ -209,11 +209,11 @@ footer{color:var(--gris);font-size:14px}
 <span class="k">&lt;/Movimiento&gt;</span></pre>
       <h3>Respuesta inmediata (acuse)</h3>
 <pre><span class="k">&lt;Acuse&gt;</span>
-  &lt;IdConsecutivo&gt;<span class="v">1001</span>&lt;/IdConsecutivo&gt;
+  &lt;IdConsecutivo&gt;<span class="v">1001</span>&lt;/IdConsecutivo&gt;&lt;Sucursal&gt;<span class="v">SMN18</span>&lt;/Sucursal&gt;
   &lt;Estado&gt;<span class="v">RECIBIDO</span>&lt;/Estado&gt;
   &lt;Mensaje&gt;<span class="v">En piso se atiende como REC-1001</span>&lt;/Mensaje&gt;
 <span class="k">&lt;/Acuse&gt;</span></pre>
-      <p><span class="sello s-ok">RECIBIDO</span> se registró. <span class="sello s-dup">DUPLICADO</span> ese id ya había entrado; no pasa nada. <span class="sello s-no">RECHAZADO</span> no se registró; el mensaje dice por qué (sucursal desconocida, sin renglones, pedido que ya está en otro movimiento abierto…).</p>
+      <p><span class="sello s-ok">RECIBIDO</span> se registró. <span class="sello s-dup">DUPLICADO</span> ese número ya había entrado en esa sucursal; no pasa nada. <span class="sello s-no">RECHAZADO</span> no se registró; el mensaje dice por qué (sucursal desconocida, sin renglones, pedido que ya está en otro movimiento abierto…).</p>
     </div>
   </div>
 </section>
@@ -227,6 +227,7 @@ footer{color:var(--gris);font-size:14px}
         <thead><tr><th>Campo</th><th>Tipo</th><th>Qué es</th></tr></thead>
         <tbody>
           <tr><td>IdConsecutivo</td><td class="t">N(10)</td><td>El mismo que mandó el ERP.</td></tr>
+          <tr><td>Sucursal</td><td class="t">C(10)</td><td>La misma del movimiento: con el número identifica cuál es.</td></tr>
           <tr><td>Sucursal, Tipo</td><td class="t">C(10)</td><td>Los mismos del envío.</td></tr>
           <tr><td>Estado</td><td class="t">C(20)</td><td>TERMINADO o CON_DIFERENCIAS.</td></tr>
           <tr><td>FechaInicio / FechaFin</td><td class="t">DateTime</td><td>Cuándo se empezó y terminó en piso.</td></tr>
@@ -312,8 +313,8 @@ footer{color:var(--gris);font-size:14px}
   <div class="wrap">
     <h2>Reglas del acuerdo</h2>
     <ul class="reglas">
-      <li><b>Consecutivo general</b>Un solo IdConsecutivo para toda la empresa. La sucursal va como dato del movimiento.</li>
-      <li><b>Reenviar es seguro</b>Con el mismo IdConsecutivo, el WMS contesta DUPLICADO y no registra doble.</li>
+      <li><b>Consecutivo por sucursal</b>Cada sucursal usa su propio consecutivo. El movimiento se identifica por Sucursal + IdConsecutivo; al confirmar o cancelar se mandan los dos.</li>
+      <li><b>Reenviar es seguro</b>Con el mismo IdConsecutivo y la misma sucursal, el WMS contesta DUPLICADO y no registra doble.</li>
       <li><b>Un pedido, un movimiento abierto</b>Un pedido no puede estar en dos movimientos sin terminar.</li>
       <li><b>No se edita</b>Para corregir se cancela (si aún no se atiende) y se manda otro con nuevo consecutivo.</li>
       <li><b>El ERP no aplica dos veces</b>Si le llega un resultado ya aplicado (por un reintento), solo contesta CONFIRMADO.</li>

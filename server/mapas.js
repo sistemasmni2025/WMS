@@ -32,6 +32,31 @@ export function rutasMapas(r, { err }) {
     } catch (e) { err(res, e.status === 403 ? 403 : 502, 'No se pudo traer el tráfico') }
   })
 
+  // Imagen satelital y calles con nombres encima (módulo GPS). No se guardan en memoria: el navegador las conserva un día.
+  for (const [ruta, capa, ext] of [['satelite', 'sat', 'jpg'], ['calles', 'hybrid', 'png']]) {
+    r.get(`/mapa/${ruta}/:z/:x/:y`, async (q, res) => {
+      if (!clave()) return err(res, 404, 'Sin clave de TomTom')
+      const { z, x, y } = q.params
+      if (![z, x, y].every((n) => /^\d{1,7}$/.test(n)) || +z > 19) return err(res, 400, 'Mosaico no válido')
+      try {
+        const t = await fetch(`${TT}/map/1/tile/${capa}/main/${z}/${x}/${y}.${ext}?tileSize=256&key=${clave()}`, { signal: AbortSignal.timeout(10000) })
+        if (!t.ok) return err(res, t.status === 403 ? 403 : 502, 'No se pudo traer el mapa')
+        res.set({ 'Content-Type': t.headers.get('content-type') || `image/${ext}`, 'Cache-Control': 'public, max-age=86400' }).send(Buffer.from(await t.arrayBuffer()))
+      } catch { err(res, 502, 'No se pudo traer el mapa') }
+    })
+  }
+
+  // Relieve (alturas del terreno, Mapterhorn, libre) por el mismo servidor: no depende de que la red deje salir a otro sitio
+  r.get('/mapa/relieve/:z/:x/:y', async (q, res) => {
+    const { z, x, y } = q.params
+    if (![z, x, y].every((n) => /^\d{1,6}$/.test(n)) || +z > 12) return err(res, 400, 'Mosaico no válido')
+    try {
+      const t = await fetch(`https://tiles.mapterhorn.com/${z}/${x}/${y}.webp`, { signal: AbortSignal.timeout(10000) })
+      if (!t.ok) return err(res, t.status === 404 ? 404 : 502, 'Sin relieve')
+      res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=604800' }).send(Buffer.from(await t.arrayBuffer()))
+    } catch { err(res, 502, 'Sin relieve') }
+  })
+
   // Accidentes, obras, cierres… dentro de un rectángulo (el de la ruta)
   r.get('/mapa/incidentes', async (q, res) => {
     if (!clave()) return res.json([])

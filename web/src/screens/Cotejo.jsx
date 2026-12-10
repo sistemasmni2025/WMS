@@ -125,7 +125,7 @@ function MapaPedido({ doc }) {
   return (
     <section className="bg-white rounded-2xl border border-linea p-2 md:p-3 mb-4">
       {u && bodega
-        ? <MapaRuta origen={{ lat: u.lat, lng: u.lng, nombre: corto }} escala={cross ? bodega : null} destino={cross || bodega} etapa={cross ? 'transito' : etapa} />
+        ? <MapaRuta origen={{ lat: u.lat, lng: u.lng, nombre: corto }} escala={cross ? bodega : null} destino={cross || bodega} etapa={cross ? 'transito' : etapa} sinGps="Lo trae el proveedor en su propio transporte, sin GPS: el recorrido es una simulación" />
         : <p className="p-5 text-gris">No se puede ubicar al proveedor en el mapa: no tiene ciudad registrada{p?.ciudad && p.ciudad !== 'X' ? ` (dice "${p.ciudad}, ${p.estado}")` : ''}.</p>}
       {p && <p className="px-2 pt-2 text-sm text-gris">Dirección del proveedor: {[p.direccion, p.ciudad, p.estado].filter((x) => x && x !== 'X').join(', ') || 'sin dato'}{u ? `. En el mapa: ${u.lugar}.` : ''}{cross ? ` Cross-dock: pasa por ${SUCURSAL.nombre} y sigue a ${nombreBU(doc.crossdock)}.` : ''}</p>}
     </section>

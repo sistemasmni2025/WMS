@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, X, ChevronDown, Warehouse, MapPin, History } from 'lucide-react'
+import { Search, X, ChevronDown, Warehouse, MapPin, History, ShoppingCart } from 'lucide-react'
 import { ARTICULOS, EXISTENCIAS, SUCURSAL, SUCURSALES_REALES, normMedida } from '../data'
 import { Rack, Dot, Paginador } from '../comun'
 import { Foto, familia } from '../fotos'
@@ -23,6 +23,8 @@ export default function Inventario() {
   const [q, setQ] = useState('')
   const [clase, setClase] = useState('todas')
   const [pagina, setPagina] = useState(1)
+  const [compras, setCompras] = useState(null) // promedio de ventas, pedidos y cobertura de toda la red (WMS/datos/compras.py)
+  useEffect(() => { fetch(`${import.meta.env.BASE_URL}reales/compras.json`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((d) => setCompras(d?.claves || null)) }, [])
   const irA = (p) => { setPagina(p); window.scrollTo({ top: 0 }) }
 
   const filas = useMemo(() => EXISTENCIAS.map((e) => {
@@ -84,7 +86,7 @@ export default function Inventario() {
       {/* Título = filtro elegido */}
       {lista.length > 0 && <h2 className="flex items-baseline gap-2 mb-3"><span className="ancha font-extrabold text-xl">{CLASES.find((c) => c[0] === clase)[1]}</span><span className="text-sm text-gris num">{lista.length.toLocaleString('es-MX')} artículos</span></h2>}
       <ul className="grid lg:grid-cols-2 2xl:grid-cols-3 gap-3 items-start">
-            {hoja.map((x) => <Tarjeta key={x.clave} x={x} />)}
+            {hoja.map((x) => <Tarjeta key={x.clave} x={x} compras={compras?.[x.clave]} />)}
           </ul>
           <Paginador pagina={pagina} total={lista.length} porPagina={POR_PAGINA} onPagina={irA} />
           {!lista.length && <p className="text-center text-gris py-16 rounded-2xl border-2 border-dashed border-linea">{q ? `Ningún artículo coincide con "${q}". Prueba solo con los números de la medida, por ejemplo 2256017.` : 'No hay artículos en este grupo.'}</p>}
@@ -92,7 +94,7 @@ export default function Inventario() {
   )
 }
 
-function Tarjeta({ x }) {
+function Tarjeta({ x, compras }) {
   const [abierta, setAbierta] = useState(false)
   const { a, erp, ubicado, ubicaciones } = x
   const red = Object.entries(x.red || {}).filter(([c]) => c !== SUCURSAL.clave).sort((p, q) => q[1] - p[1])
@@ -140,6 +142,7 @@ function Tarjeta({ x }) {
               </ul>
             ) : <a href="#/bodega" className="inline-flex items-center gap-1.5 text-sm font-semibold text-luz underline"><Warehouse size={15} />Se acomoda al recibir con los Zebra; ver el área de trabajo</a>}
           </section>
+          {compras && <Compras c={compras} />}
           <Historial clave={a.clave} />
           <section>
             <h4 className="text-sm font-bold mb-2">En otras sucursales</h4>
@@ -148,6 +151,33 @@ function Tarjeta({ x }) {
         </div>
       )}
     </li>
+  )
+}
+
+// Lo que revisa compras para esta llanta, sumado de toda la red (mismas reglas que el reporte de revisión de compras)
+function Compras({ c }) {
+  const n = (v) => Math.round(v || 0).toLocaleString('es-MX')
+  const tono = c.cobertura == null ? 'text-gris' : c.deseado && c.cobertura < c.deseado ? 'text-rojo' : c.deseado && c.cobertura > c.deseado * 1.5 ? 'text-exceso' : 'text-cuadre'
+  const datos = [
+    ['Promedio de ventas', n(c.promedio), 'pzas por mes'],
+    ['Cobertura actual', c.cobertura == null ? 'Sin ventas' : c.cobertura.toLocaleString('es-MX'), c.cobertura == null ? '' : `meses${c.deseado ? `, deseado ${c.deseado.toLocaleString('es-MX')}` : ''}`, tono],
+    ['Orden de embarque', n(c.embarque), 'pzas'],
+    ['Back order', n(c.backorder), 'pzas'],
+    ['Pedido futuro', n(c.futuro), 'pzas'],
+  ]
+  return (
+    <section>
+      <h4 className="text-sm font-bold mb-2 flex items-center gap-1.5"><ShoppingCart size={15} />Compras y abasto <span className="font-normal text-gris">toda la red</span></h4>
+      <dl className="grid grid-cols-[repeat(auto-fill,minmax(118px,1fr))] gap-1.5">
+        {datos.map(([t, v, sub, color]) => (
+          <div key={t} className="rounded-lg border border-linea px-2.5 py-1.5">
+            <dt className="text-[11px] font-semibold text-gris truncate">{t}</dt>
+            <dd className={`num font-extrabold text-lg leading-tight ${color || ''}`}>{v}</dd>
+            {sub && <dd className="text-[11px] text-gris leading-tight">{sub}</dd>}
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 

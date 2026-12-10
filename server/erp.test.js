@@ -86,6 +86,22 @@ test('web service: individual y múltiple, de punta a punta', async (t) => {
   assert.equal((await fetch(`${base}/erp/ws`, { method: 'POST', body: 'no es xml <' })).status, 500)
   assert.equal((await ws('BorrarTodo', '')).s, 500)
 
+  // Como lo manda GeneXus 9 (envío real): prefijos "colns" y cada documento y renglón envuelto dos veces
+  const gx9 = `<Movimientoscolns:Movimientos xmlns:Movimientoscolns="WMS"><Movimiento xmlns="WMS"><IdConsecutivo>9001</IdConsecutivo><Sucursal>SMN01</Sucursal><Tipo>CHECKIN</Tipo><FechaProgramada>2026-11-25T00:00:00</FechaProgramada><Usuario>AAGUILA</Usuario><Observaciones/>
+    <Documentoscolns:Documentos xmlns:Documentoscolns="WMS"><Documento><Documento xmlns="WMS"><Folio>GX9-1</Folio><Contraparte>INDUSTRIAS MICHELIN SA DE CV</Contraparte>
+    <Renglonescolns:Renglones xmlns:Renglonescolns="WMS"><Renglon><Renglon xmlns="WMS"><NumRenglon>1</NumRenglon><TipoProducto>LLANTA</TipoProducto><Clave>MAU-933</Clave><Mspn>37780</Mspn><Descripcion>215/45R18 93W XL PRIMACY 5 FRV RG</Descripcion><Medida>215.00/45R18.00</Medida><Cantidad>8</Cantidad></Renglon></Renglon>
+    </Renglonescolns:Renglones></Documento></Documento></Documentoscolns:Documentos></Movimiento></Movimientoscolns:Movimientos>`
+  assert.deepEqual(estados((await ws('EnviarMovimientos', gx9)).resp), ['RECIBIDO'])
+  assert.deepEqual(db.prepare("SELECT r.clave, r.cantidad, d.folio FROM erp_renglon r JOIN erp_documento d USING (movimiento_id, orden) JOIN erp_movimiento m ON m.id = r.movimiento_id WHERE m.id_consecutivo = 9001").all(), [{ clave: 'MAU-933', cantidad: 8, folio: 'GX9-1' }])
+  // El consecutivo es de cada sucursal: el mismo número en otra sucursal es otro movimiento
+  const otra = gx9.replace('<Sucursal>SMN01</Sucursal>', '<Sucursal>SMN02</Sucursal>').replace('GX9-1', 'GX9-2')
+  const rq = (await ws('EnviarMovimientos', otra)).resp
+  assert.deepEqual([estados(rq), txt(lista(rq, 'Acuses')[0], 'Sucursal')], [['RECIBIDO'], 'SMN02'])
+  assert.deepEqual(estados((await ws('EnviarMovimientos', otra)).resp), ['DUPLICADO'])
+  const conSuc = (...i) => `<Ids>${i.map(([id, s]) => `<Id><IdConsecutivo>${id}</IdConsecutivo>${s ? `<Sucursal>${s}</Sucursal>` : ''}</Id>`).join('')}</Ids>`
+  assert.match(txt(lista((await ws('CancelarMovimientos', conSuc([9001]))).resp, 'Acuses')[0], 'Mensaje'), /varias sucursales/)
+  assert.deepEqual(estados((await ws('CancelarMovimientos', conSuc([9001, 'SMN02'], [9001, 'CEL'], [9001, 'SMN05']))).resp), ['CANCELADO', 'CANCELADO', 'RECHAZADO'])
+
   // Individual (pedido que ya existe), múltiple (un pedido que existe + uno nuevo), uno sin documentos
   const r1 = await ws('EnviarMovimientos', movs(
     movimiento(1001, documento(ent.folio, renglon(1, a, esp))),
@@ -117,7 +133,7 @@ test('web service: individual y múltiple, de punta a punta', async (t) => {
   // Individual: llega todo, una dañada
   assert.equal((await escanear('entrada', ent.folio, a, esp)).s, 200)
   assert.equal((await api('POST', '/cotejo/danada', { uuid: crypto.randomUUID(), tipo: 'entrada', folio: ent.folio, clave: a, cantidad: 1, motivo: 'Ponchada o cortada' })).s, 200)
-  await api('POST', `/cotejo/entrada/${encodeURIComponent(ent.folio)}/terminar`, {})
+  await api('POST', `/cotejo/entrada/${encodeURIComponent(ent.folio)}/terminar`, { motivo: 'Faltó en el camión' }) // el pedido real puede traer más claves que las que mandó el movimiento
   // Múltiple: un solo cotejo para los dos pedidos; falta una NUEVA-1
   assert.equal((await escanear('entrada', 'REC-1002', b, 3)).s, 200)
   assert.equal((await escanear('entrada', 'REC-1002', 'NUEVA-1', 3)).s, 200)

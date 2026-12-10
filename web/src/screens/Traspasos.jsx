@@ -1,16 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, ArrowDownLeft, ChevronRight, ClipboardCheck } from 'lucide-react'
+import { ArrowUpRight, ArrowDownLeft, ChevronRight, ClipboardCheck, Truck, MapPinned } from 'lucide-react'
 import MapaRuta from '../bodega/MapaRuta'
 import { Foto } from '../fotos'
 import { ARTICULOS, ENTRADAS, SALIDAS, SUCURSAL } from '../data'
 import { resumen, Regresar, estadoVisible } from '../comun'
 import { nombreLugar, ChipsRin } from './Documentos'
+import { useFlota, useUnidadViva, cercaDe, minuscula } from './Gps'
+import { unidadDelViaje, estadoUnidad, situacion, COLOR } from '../gps'
 
 // Traspasos de esta sucursal con las demás: lo que sale, lo que llega y si ya se recibió del otro lado.
 // "Recibido en destino" sale de cruzar el folio con la entrada de la otra sucursal (WMS/datos/complementos.py).
 const fechaDe = (d) => String(d.llegada || '').slice(-10)
 const diasDesde = (f) => (f ? Math.round((new Date().setHours(0, 0, 0, 0) - new Date(f + 'T00:00').getTime()) / 864e5) : 0)
 const RETRASO = 2 // días en camino sin recibirse
+// Unidad que lleva el traspaso, según la factura de traslado; null si no hay viaje registrado
+const unidadDe = (d, flota) => (d.viaje ? { u: unidadDelViaje(d.viaje, flota), fletera: d.viaje.fletera } : null)
+function TextoUnidad({ v }) {
+  if (!v) return null
+  if (!v.u) return <span className="inline-flex items-center gap-1"><Truck size={14} aria-hidden />{v.fletera ? 'Va con fletera' : 'Unidad sin GPS'}</span>
+  return <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full" style={{ background: COLOR[situacion(v.u)] }} aria-hidden /><b className="num font-semibold text-tinta">{v.u.nombre}</b>{estadoUnidad(v.u).split(',')[0]}</span>
+}
 
 export function filas() {
   const out = []
@@ -41,6 +50,7 @@ const ESTADO = {
 
 export default function Traspasos() {
   const todas = useMemo(filas, [])
+  const flota = useFlota()
   const [filtro, setFiltro] = useState(null) // sin filtro elegido se ven todos
 
   // Etapas del traspaso; tocar la elegida otra vez la quita y vuelven a verse todos
@@ -87,6 +97,7 @@ export default function Traspasos() {
                         <span className="num">{x.d.folio}</span>
                         <span className={x.retraso ? 'text-rojo font-semibold' : ''}>{x.dias <= 0 ? 'hoy' : x.dias === 1 ? 'ayer' : `hace ${x.dias} días`}</span>
                         <span className="hidden sm:inline-flex"><ChipsRin d={x.d} max={3} /></span>
+                        <TextoUnidad v={unidadDe(x.d, flota)} />
                       </div>
                     </div>
                     <div className="text-right shrink-0">
@@ -119,10 +130,15 @@ const fechaLarga = (f) => (f && /^\d{4}-\d{2}-\d{2}/.test(f) ? new Date(f.slice(
 export function SeguimientoTraspaso({ clave }) {
   const x = useMemo(() => filas().find((f) => (f.sale ? 's-' : 'e-') + f.d.folio === clave), [clave])
   const [gps, setGps] = useState() // posiciones del GPS de la unidad, cuando las haya
+  const flota = useFlota()
+  const v = x && unidadDe(x.d, flota)
+  // Mientras va en camino, la unidad se sigue al momento y su rastro se vuelve a pedir con cada señal nueva
+  const enCamino = x && x.estado !== 'Por surtir' && x.estado !== 'Recibido'
+  const [vivo] = useUnidadViva(enCamino ? v?.u?.unidad : null)
   useEffect(() => {
     if (!x) return
     fetch(`${import.meta.env.BASE_URL}api/gps/${SUCURSAL.clave}/${x.d.folio}`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((p) => setGps(p?.length ? p : undefined))
-  }, [x])
+  }, [x, vivo?.ts])
   if (!x) return <p className="text-gris">No encuentro el traspaso {clave.slice(2)}.</p>
   const [txt, cls] = ESTADO[x.estado]
   const d = x.d, aqui = SUCURSAL.nombre
@@ -132,6 +148,7 @@ export function SeguimientoTraspaso({ clave }) {
     ['Folio aquí', d.folio],
     [x.sale ? 'Folio en destino' : 'Folio en origen', x.sale ? d.enDestino?.folio || '—' : d.folioOrigen ? `TRA-${d.folioOrigen}` : '—'],
     [x.sale ? 'Salió' : 'Enviado', fechaLarga(d.enviado || d.llegada)],
+    ['Unidad', !d.viaje ? 'Sin viaje registrado' : v?.u?.nombre || (d.viaje.fletera ? 'Fletera' : 'Sin GPS')],
     ['Partidas', d.lineas.length],
     ['Piezas', x.piezas.toLocaleString('es-MX')],
     [x.sale ? 'En destino' : 'Aquí', x.sale ? (d.enDestino ? estadoVisible(d.enDestino.estado) : 'Sin confirmar') : estadoVisible(d.estado)],
@@ -152,8 +169,10 @@ export function SeguimientoTraspaso({ clave }) {
       </header>
 
       <section className="bg-white rounded-2xl border border-linea p-2 md:p-3 mb-4">
+        <UnidadEnVivo v={vivo ? { ...v, u: { ...v.u, ...vivo } } : v} />
         {origen && destino
-          ? <MapaRuta origen={origen} destino={destino} etapa={etapa} posiciones={gps} />
+          ? <MapaRuta origen={origen} destino={destino} etapa={etapa} posiciones={gps} unidad={vivo}
+            sinGps={!d.viaje ? 'Sin viaje registrado: el recorrido es una simulación' : d.viaje.fletera ? 'Va con fletera, sin GPS: el recorrido es una simulación' : null} />
           : <p className="p-6 text-gris">No hay ubicación en el mapa para {[!origen && (x.sale ? aqui : x.lugar), !destino && (x.sale ? x.lugar : aqui)].filter(Boolean).join(' ni ')}.</p>}
       </section>
 
@@ -182,5 +201,21 @@ export function SeguimientoTraspaso({ clave }) {
         </section>
       </div>
     </>
+  )
+}
+
+// Dónde va la unidad que lleva el traspaso, con enlace al módulo GPS para seguirla
+function UnidadEnVivo({ v }) {
+  if (!v?.u) return null
+  const u = v.u
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-2 pt-1 pb-3">
+      <span className="size-9 rounded-lg grid place-items-center text-white shrink-0" style={{ background: COLOR[situacion(u)] }}><Truck size={18} aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">Va en <span className="num">{u.nombre}</span></div>
+        <div className="text-sm text-gris">{estadoUnidad(u)}, {minuscula(cercaDe(u))}</div>
+      </div>
+      <a href={`#/gps/${u.unidad}`} className="h-10 px-3.5 rounded-lg border border-linea bg-white text-sm font-semibold inline-flex items-center gap-1.5 hover:border-azul"><MapPinned size={16} />Seguir en GPS</a>
+    </div>
   )
 }

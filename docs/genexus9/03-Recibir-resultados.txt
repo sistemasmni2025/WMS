@@ -5,7 +5,8 @@ En cuanto se termina el cotejo (check-in) o se cierra el embarque (check-out),
 el WMS llama a este procedimiento del ERP expuesto como web service.
 Si no contesta o no confirma, el WMS reintenta solo (1, 2, 4... hasta cada
 60 minutos). Mientras no se confirme se vuelve a mandar, asi que si llega un
-IdConsecutivo que ya se aplico, NO aplicarlo dos veces y contestar CONFIRMADO.
+movimiento (Sucursal + IdConsecutivo) que ya se aplico, NO aplicarlo dos veces y
+contestar CONFIRMADO.
 
 Lo que necesitamos de su lado, ya creado:
   1. La direccion del web service (ej. http://servidor/KB/awmsrecibirresultados.aspx)
@@ -52,6 +53,7 @@ Los resultados llegan como texto XML y se leen con FromXml() a estos SDT
  SDT WmsAcuses              Collection   Item name: Acuse
 ----------------------------------------------------------------------------
    IdConsecutivo                   Numeric(10)
+   Sucursal                        Character(10)     la misma del resultado
    Estado                          Character(20)     CONFIRMADO o RECHAZADO
    Mensaje                         Character(200)
 
@@ -88,12 +90,13 @@ For &i = 1 To &Lista.Count
     &Resultado = &Lista.Item(&i)
     &Acuse = new()
     &Acuse.IdConsecutivo = &Resultado.IdConsecutivo
+    &Acuse.Sucursal      = &Resultado.Sucursal
 
     If &Clave <> &ClaveWms
         &Acuse.Estado  = 'RECHAZADO'
         &Acuse.Mensaje = 'Clave incorrecta'
     Else
-        // Si ya se aplico este IdConsecutivo, solo contestar CONFIRMADO
+        // Si ya se aplico este movimiento (Sucursal + IdConsecutivo), solo contestar CONFIRMADO
         // &Resultado.Tipo, &Resultado.Estado, &Resultado.FechaFin, &Resultado.Atendio
         For &j = 1 To &Resultado.Documentos.Count
             &Documento = &Resultado.Documentos.Item(&j)

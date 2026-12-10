@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Search, X, Minus, Plus, MapPin, Truck, Clock, PackageCheck, AlertTriangle, ArrowRight, Route } from 'lucide-react'
+import { Search, X, Minus, Plus, Truck, PackageCheck, AlertTriangle, ArrowRight, Route } from 'lucide-react'
 import { SUCURSAL, SUCURSALES_REALES, normMedida } from '../data'
 import { Foto } from '../fotos'
 import { ruta, tiempo } from '../bodega/MapaRuta'
 import { opciones, planes, cuando, nombreSuc, coordSuc, AJUSTES } from '../carrusel'
+import { estadoUnidad, anda, situacion, COLOR } from '../gps'
+import { useFlota, camionSvg } from './Gps'
 
 // Carrusel (fase 1, solo consulta): busca una llanta en toda la red, arma de qué sucursales saldría, por qué ruta y cuándo llega.
 // Pedir el traspaso desde aquí es la fase 2.
@@ -18,14 +20,13 @@ const total = (red) => Object.values(red || {}).reduce((s, n) => s + Math.floor(
 const fmt = (n) => Math.floor(n).toLocaleString('es-MX')
 const diasHasta = (d) => Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5)
 const enCuanto = (d) => { const n = diasHasta(d); return n <= 0 ? 'hoy mismo' : n === 1 ? 'mañana' : `en ${n} días` }
-const nombreDia = (d) => (diasHasta(d) === 1 ? 'mañana' : d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric' }))
 
 export default function Carrusel() {
   const [red, setRed] = useState()
   const [viajes, setViajes] = useState()
   const [q, setQ] = useState('')
   const [destino, setDestino] = useState(SUCURSAL.clave)
-  const [cantidad, setCantidad] = useState(4)
+  const [cantidad, setCantidad] = useState(1)
   const [sel, setSel] = useState(null)
   const [modo, setModo] = useState('rapido')
   const [exactas, setExactas] = useState(() => { try { return JSON.parse(localStorage.getItem(GUARDADAS)) || {} } catch { return {} } })
@@ -39,6 +40,17 @@ export default function Carrusel() {
       const top = Object.entries(v?.rutas?.[SUCURSAL.clave] || {}).sort((a, b) => b[1].viajes - a[1].viajes)[0]?.[0]
       if (/^Bodega/.test(SUCURSAL.nombre) && top) setDestino((d) => (d === SUCURSAL.clave ? top : d))
     })
+  }, [])
+
+  // + y - en cualquier parte de la pantalla (menos mientras se escribe en un campo) suman o restan piezas
+  useEffect(() => {
+    const tecla = (e) => {
+      const d = e.key === '+' ? 1 : e.key === '-' ? -1 : 0
+      if (!d || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName)) return
+      e.preventDefault(); setCantidad((c) => Math.max(1, Math.min(999, c + d)))
+    }
+    addEventListener('keydown', tecla)
+    return () => removeEventListener('keydown', tecla)
   }, [])
 
   const lista = useMemo(() => {
@@ -91,11 +103,17 @@ export default function Carrusel() {
               className="w-full h-12 pl-10 pr-10 text-base rounded-xl border border-linea bg-white focus:border-azul outline-none" />
             {q && <button onClick={() => setQ('')} className="absolute right-2 top-1/2 -translate-y-1/2 size-8 grid place-items-center rounded-md hover:bg-panel2" aria-label="Limpiar búsqueda"><X size={16} /></button>}
           </label>
-          <div className="flex gap-3 w-full sm:w-auto">
+          <div className="flex gap-3 w-full sm:w-auto items-end">
+          {/* De dónde consulta y para quién: tú estás en una sucursal y la llanta puede hacer falta en otra */}
+          <div className="hidden sm:block">
+            <span className="block text-[11px] text-gris mb-0.5">Consultas desde</span>
+            <div className="h-12 px-3 rounded-xl bg-panel2 font-semibold flex items-center whitespace-nowrap" title="Tu sucursal">{SUCURSAL.clave} {SUCURSAL.nombre}</div>
+          </div>
+          <ArrowRight size={18} className="hidden sm:block text-gris mb-3.5 shrink-0" aria-hidden />
           <label className="block flex-1 min-w-0">
             <span className="block text-[11px] text-gris mb-0.5">Se necesita en</span>
             <select value={destino} onChange={(e) => setDestino(e.target.value)} className="w-full sm:w-auto h-12 pl-3 pr-8 rounded-xl border border-linea bg-white font-semibold focus:border-azul outline-none sm:max-w-[220px]">
-              {SUCURSALES_REALES.map((s) => <option key={s.clave} value={s.clave}>{s.nombre}</option>)}
+              {SUCURSALES_REALES.map((s) => <option key={s.clave} value={s.clave}>{s.nombre}{s.clave === SUCURSAL.clave ? ' (aquí)' : ''}</option>)}
             </select>
           </label>
           <div>
@@ -103,6 +121,10 @@ export default function Carrusel() {
             <div className="h-12 flex items-center rounded-xl border border-linea bg-white" role="group" aria-labelledby="pzas">
               <button onClick={() => setCantidad((c) => Math.max(1, c - 1))} className="size-11 grid place-items-center text-gris hover:text-azul" aria-label="Una pieza menos"><Minus size={18} /></button>
               <input value={cantidad} onChange={(e) => setCantidad(Math.max(1, Math.min(999, +e.target.value.replace(/\D/g, '') || 1)))} inputMode="numeric" aria-label="Piezas"
+                onKeyDown={(e) => { // flechas o + y - para sumar o restar
+                  const d = e.key === 'ArrowUp' || e.key === '+' ? 1 : e.key === 'ArrowDown' || e.key === '-' ? -1 : 0
+                  if (d) { e.preventDefault(); setCantidad((c) => Math.max(1, Math.min(999, c + d))) }
+                }}
                 className="num w-12 text-center text-xl font-extrabold outline-none bg-transparent" />
               <button onClick={() => setCantidad((c) => Math.min(999, c + 1))} className="size-11 grid place-items-center text-gris hover:text-azul" aria-label="Una pieza más"><Plus size={18} /></button>
             </div>
@@ -260,7 +282,6 @@ function Plan({ art, plan, elegido, ops, modo, setModo, destino, cantidad }) {
           <h2 className="font-bold px-4 md:px-5 pt-4 pb-2 flex items-center gap-2"><Route size={17} />Ruta de {envios === 1 ? 'el envío' : `los ${envios} envíos`}</h2>
           <MapaRed destino={destino} existencia={art.red} tramos={elegido.tramos} />
         </section>
-        <Linea tramos={elegido.tramos} />
         <ul className={`grid gap-3 ${elegido.tramos.length > 1 ? 'xl:grid-cols-2' : ''}`}>
           {elegido.tramos.map((t) => <Tramo key={t.suc} t={t} destino={destino} />)}
         </ul>
@@ -296,46 +317,6 @@ function Plan({ art, plan, elegido, ops, modo, setModo, destino, cantidad }) {
       </section>
       <p className="text-xs text-gris px-1">Horario de envío usado: pedidos antes de las {AJUSTES.corte}:00 salen el mismo día (sábado antes de las {AJUSTES.corteSabado}:00), {AJUSTES.preparacion} h para surtir y cargar, se recibe de {AJUSTES.abre}:00 a {AJUSTES.recibeHasta}:00. Es una consulta: el traspaso se pide como siempre.</p>
     </div>
-  )
-}
-
-// Línea de tiempo del surtido: de ahora a que llega el último envío. Tramo claro = surtir y esperar la salida; azul = en camino.
-function Linea({ tramos }) {
-  const ahora = Date.now(), fin = Math.max(...tramos.map((t) => +t.llegada))
-  const span = Math.max(fin - ahora, 36e5) * 1.04
-  const x = (t) => `${Math.min(100, Math.max(0, ((+t - ahora) / span) * 100))}%`
-  const dias = []
-  for (let d = new Date(ahora); +d < ahora + span; ) { d = new Date(d); d.setHours(24, 0, 0, 0); if (+d < ahora + span) dias.push(d) }
-  return (
-    <section className="bg-white rounded-2xl border border-linea p-4 md:p-5">
-      <h2 className="font-bold mb-3 flex items-center gap-2"><Clock size={17} />Cuándo pasa cada cosa</h2>
-      <div className="relative">
-        <div className="absolute inset-y-0 left-[132px] right-0 pointer-events-none" aria-hidden="true">
-          {dias.map((d) => (
-            <div key={+d} className="absolute inset-y-0 border-l border-dashed border-linea" style={{ left: x(d) }}>
-              <span className="absolute -top-0.5 left-1.5 text-[11px] font-semibold text-gris whitespace-nowrap first-letter:uppercase">{nombreDia(d)}</span>
-            </div>
-          ))}
-        </div>
-        <ol className="relative space-y-3 pt-5">
-          {tramos.map((t) => (
-            <li key={t.suc} className="grid grid-cols-[120px_1fr] gap-3 items-center">
-              <div className="min-w-0"><div className="font-semibold text-sm truncate">{nombreSuc(t.suc)}</div><div className="text-xs text-gris num">{t.toma} pzas</div></div>
-              <div className="relative h-8" role="img" aria-label={`Sale ${cuando(t.salida)}, llega ${cuando(t.llegada)}`}>
-                <div className="absolute top-1/2 -translate-y-1/2 h-2 rounded-full bg-[repeating-linear-gradient(135deg,#d9e1ec_0_4px,#eaf0f8_4px_8px)]" style={{ left: 0, width: x(t.salida) }} />
-                <div className="absolute top-1/2 -translate-y-1/2 h-3 rounded-full bg-azul" style={{ left: x(t.salida), width: `calc(${x(t.llegada)} - ${x(t.salida)})` }} />
-                <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 size-4 rounded-full bg-etiqueta ring-2 ring-negro" style={{ left: x(t.llegada) }} />
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="flex flex-wrap gap-x-5 gap-y-1 mt-3 ml-[132px] text-xs text-gris">
-        <span className="inline-flex items-center gap-1.5"><span className="w-5 h-2 rounded-full bg-[repeating-linear-gradient(135deg,#d9e1ec_0_4px,#eaf0f8_4px_8px)]" />Surtir y esperar salida</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-5 h-2 rounded-full bg-azul" />En camino</span>
-        <span className="inline-flex items-center gap-1.5"><span className="size-3 rounded-full bg-etiqueta ring-2 ring-negro" />Llega</span>
-      </div>
-    </section>
   )
 }
 
@@ -428,5 +409,37 @@ function MapaRed({ destino, existencia, tramos = [], frecuentes = [] }) {
     else if (d) m.setView([d.lat, d.lng], 7)
   }, [firma]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div ref={caja} className="h-[300px] md:h-[360px] z-0 border-y border-linea" role="img" aria-label="Mapa de sucursales y rutas" />
+  // Unidades con GPS encima de la red (se pinta aparte para no recalcular el encuadre)
+  const flota = useFlota()
+  useEffect(() => {
+    const { m } = ref.current
+    ref.current.flota?.remove()
+    ref.current.flota = L.layerGroup(flota.map((u) => L.marker([u.lat, u.lng], { icon: iconoUnidad(u), zIndexOffset: 900, keyboard: false })
+      .bindTooltip(`<b>${esc(u.nombre)}</b><br>${esc(estadoUnidad(u))}${u.lleva?.length ? `<br>Lleva ${esc(u.lleva.map((x) => `${x.folio} a ${x.destino}`).join(', '))}` : ''}`, { direction: 'top', offset: [0, -12] })
+      .on('click', () => { location.hash = `#/gps/${u.unidad}` }))).addTo(m)
+  }, [flota])
+
+  const andando = flota.filter((u) => anda(u)).length
+  return (
+    <>
+      <div ref={caja} className="h-[300px] md:h-[360px] z-0 border-y border-linea" role="img" aria-label="Mapa de sucursales, rutas y unidades" />
+      {flota.length > 0 && (
+        <p className="flex items-center gap-2 px-4 md:px-5 py-2 text-xs text-gris border-b border-linea">
+          <Truck size={14} className="text-azul shrink-0" aria-hidden />
+          {flota.length} unidades con GPS, {andando} en movimiento. Toca una para seguirla en <a href="#/gps" className="font-semibold text-azul hover:underline">GPS</a>.
+        </p>
+      )}
+    </>
+  )
 }
+
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+// Marcador de una unidad: color por situación; la elegida más grande, con aro amarillo y flecha hacia donde va
+function iconoUnidad(u, elegida = false) {
+  const t = elegida ? 38 : 24, color = COLOR[situacion(u)]
+  const flecha = elegida && anda(u) && u.rumbo != null
+    ? `<div style="position:absolute;inset:-12px;transform:rotate(${u.rumbo}deg)"><div style="margin:0 auto;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:10px solid ${color}"></div></div>` : ''
+  return L.divIcon({ className: '', iconSize: [0, 0], html: `<div style="position:relative;transform:translate(-50%,-50%);width:${t}px;height:${t}px">${flecha}<div style="width:100%;height:100%;border-radius:50%;background:${color};border:${elegida ? 3 : 2}px solid ${elegida ? '#FCE500' : '#fff'};display:grid;place-items:center;box-shadow:0 3px 10px -2px rgba(15,30,61,.6)">${camionSvg(elegida ? 19 : 13)}</div></div>` })
+}
+

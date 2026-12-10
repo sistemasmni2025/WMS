@@ -18,7 +18,7 @@ FOTOS = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('TIRES_DIR', 'C:/Us
 LADO = 320
 
 archivos = {k: json.load(open(f, encoding='utf-8')) for f in glob.glob(os.path.join(REALES, '*.json'))
-            if (k := os.path.basename(f)[:-5]) not in ('indice', 'fotos', 'viajes', 'red')}
+            if (k := os.path.basename(f)[:-5]) not in ('indice', 'fotos', 'viajes', 'red', 'compras')}
 
 # 0. Marcas: las que quedaron como clave ("Hn", "Ti") pasan a su nombre (misma regla que extraer.py)
 for d in archivos.values():
@@ -56,6 +56,11 @@ for k, d in archivos.items():
         for k2, x in llegadas.get(s_['folio'][4:], []):
             if k2 != k and llano(x['origen']) in soy:  # mismo folio y lo mandó esta sucursal
                 s_['enDestino'] = {'suc': k2, 'estado': x['estado'], 'folio': x['folio']}
+                if s_.get('viaje'):  # la unidad que lo lleva también se ve desde la sucursal que lo recibe
+                    x['viaje'] = s_['viaje']
+                    for t in archivos[k2]['traspasos']:
+                        if t['folio'] == x['folio']:
+                            t['viaje'] = s_['viaje']
                 cruzados += 1
 print('traspasos cruzados con su destino:', cruzados)
 

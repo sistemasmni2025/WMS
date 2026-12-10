@@ -39,7 +39,7 @@ Parm(out:&Acuses, out:&Error);
 --- Source ---
 // ---- Encabezado ----
 &Movimiento = new()
-&Movimiento.IdConsecutivo   = 1001                // consecutivo general del ERP
+&Movimiento.IdConsecutivo   = 1001                // consecutivo de la sucursal (el que ya lleva el ERP)
 &Movimiento.Sucursal        = 'SMN18'             // donde se atiende
 &Movimiento.Tipo            = 'CHECKIN'           // o 'CHECKOUT'
 &Movimiento.FechaProgramada = YMDHMStoT(2026, 12, 3, 9, 0, 0)
@@ -116,10 +116,11 @@ EndIf
  PrcWmsCancelar      Cancela movimientos que todavia no se empiezan en piso
 ############################################################################
 --- Rules ---
-Parm(in:&IdConsecutivo, out:&Acuses, out:&Error);
+Parm(in:&Sucursal, in:&IdConsecutivo, out:&Acuses, out:&Error);
 
 --- Variables ---
 &Ws              WmsIntercambio
+&Sucursal        Character(10)
 &IdConsecutivo   Numeric(10)
 &Ids             Id      (Collection)
 &Id              Id
@@ -130,6 +131,7 @@ Parm(in:&IdConsecutivo, out:&Acuses, out:&Error);
 --- Source ---
 &Id = new()
 &Id.IdConsecutivo = &IdConsecutivo
+&Id.Sucursal      = &Sucursal           // 'SMN02': el numero solo no basta, cada sucursal tiene el suyo
 &Ids.Add(&Id)
 Call(PrcWmsConfig, &Clave)
 &Ws.CancelarMovimientos(&Clave, &Ids, &Acuses, &Error)
@@ -160,6 +162,7 @@ If &Error = ''
         // aplicar igual que en WmsRecibirResultados (03-Recibir-resultados.txt)
         &Id = new()
         &Id.IdConsecutivo = &Resultado.IdConsecutivo
+        &Id.Sucursal      = &Resultado.Sucursal
         &Ids.Add(&Id)
     EndFor
     If &Ids.Count > 0

@@ -119,6 +119,27 @@ def extraer(clave):
         traspasos.append({'folio': f"TRA-{t['tranum']}", 'ruta': f"{clave} → {limpia(t['tradn'])}", 'piezas': sum(x['virtual'] for x in lineas),
                           'salida': t['trafech'], 'horas': dias_desde(t['trafech']) * 24 if t['trastatus'] == 'E' else 0, 'estado': est})
 
+    # Unidad que lleva cada traspaso: la factura de traslado (traslados) lista sus traspasos en traslados1 (trastdoc 'T' o 'M' = tranum).
+    # Se guarda el número de serie y la placa solo para ligarla con el GPS; si va en varios viajes cuenta el último.
+    nums = [int(x['folio'][4:]) for x in salidas]
+    if nums and s.columnas('traslados1'):
+        viaje = {}
+        for v in q(f"SELECT d.trasdocton, t.trasid, t.trasfecha, t.trastransporte, t.trastraplacas, t.trasexterno FROM traslados1 d, traslados t "
+                   f"WHERE t.trasid = d.trasid AND d.trastdoc IN ('T', 'M') AND d.trasdocton IN ({','.join('?' * len(nums))}) ORDER BY t.trasid", nums):
+            viaje[v['trasdocton']] = {'vin': (v['trastransporte'] or '').strip() or None, 'placa': (v['trastraplacas'] or '').strip() or None,
+                                      'fletera': str(v['trasexterno']).strip() == '1', 'fecha': v['trasfecha']}
+        for x in salidas + traspasos:
+            if x['folio'].startswith('TRA-') and int(x['folio'][4:]) in viaje:
+                x['viaje'] = viaje[int(x['folio'][4:])]
+
+    # Chofer de cada unidad propia: el operador de su último traslado (carta porte). Solo para mostrarlo en el módulo GPS.
+    choferes = {}
+    if 'trasoperadors' in (s.columnas('traslados') or []):
+        for v in q("SELECT FIRST 200 trasid, trasfecha, trastransporte, trastraplacas, trasoperadors FROM traslados WHERE (trasexterno IS NULL OR trasexterno <> '1') ORDER BY trasid DESC"):
+            vin, chofer = (v['trastransporte'] or '').strip(), ', '.join(p.strip().title() for p in (v['trasoperadors'] or '').split(',') if p.strip())
+            if vin and chofer and vin not in choferes:  # vienen del más reciente al más viejo
+                choferes[vin] = {'vin': vin, 'placa': (v['trastraplacas'] or '').strip() or None, 'chofer': chofer, 'fecha': v['trasfecha']}
+
     # Llegadas: todo lo pendiente de recibir de los últimos 90 días y los 10 más recientes ya recibidos
     llegan = q("SELECT tranum, trafech, traon, trastatus, traref FROM almtra WHERE trarec = 1 AND trastatus IN ('N', 'P') AND trafech >= TODAY - 90 ORDER BY trafech DESC")
     llegan += q("SELECT FIRST 10 tranum, trafech, traon, trastatus, traref FROM almtra WHERE trarec = 1 AND trastatus = 'R' ORDER BY trafech DESC, tranum DESC")
@@ -135,7 +156,7 @@ def extraer(clave):
     existencias = [{'clave': art(r), 'erp': cant(r['almuexi']), 'ubicaciones': []}
                    for r in q(f'SELECT {CAT}, c.almuexi FROM almcat c WHERE c.almuexi > 0 ORDER BY c.almuexi DESC')]
     return {'generado': datetime.now().isoformat(timespec='minutes'), 'sucursal': clave, 'nombre': config.POR_CLAVE[clave][1], 'articulos': articulos,
-            'entradas': entradas, 'salidas': salidas, 'traspasos': traspasos, 'existencias': existencias}
+            'entradas': entradas, 'salidas': salidas, 'traspasos': traspasos, 'existencias': existencias, 'choferes': list(choferes.values())}
 
 
 if __name__ == '__main__':

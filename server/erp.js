@@ -5,6 +5,7 @@
 //      Respaldo: el ERP puede consultarlo (ConsultarResultados) y confirmarlo (ConfirmarResultados).
 // Contrato: WMS/docs/11-intercambio-erp-wms.html · Código GeneXus: WMS/docs/genexus9/
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import express from 'express'
 import { db } from './db.js'
 import { esSucursal, ubicaciones } from './datos.js'
@@ -13,13 +14,23 @@ import { UNIDADES } from '../web/src/claves.js'
 // La versión 0.2 (un pedido por movimiento, consecutivo por sucursal) solo tuvo datos de prueba
 if (db.prepare("SELECT 1 FROM pragma_table_info('erp_movimiento') WHERE name = 'id_consecutivo'").get() && !db.prepare("SELECT 1 FROM pragma_table_info('erp_movimiento') WHERE name = 'intentos'").get())
   db.exec('DROP TABLE IF EXISTS erp_renglon; DROP TABLE IF EXISTS erp_movimiento')
+// El ERP usa el consecutivo de cada sucursal (Querétaro va en 32 mil y tantos): el número es único por sucursal, no general
+if (/id_consecutivo INTEGER NOT NULL UNIQUE/.test(db.prepare("SELECT sql FROM sqlite_master WHERE name = 'erp_movimiento'").get()?.sql || '')) {
+  db.pragma('foreign_keys = OFF')
+  db.transaction(() => {
+    const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'erp_movimiento'").get().sql
+    db.exec(sql.replace('erp_movimiento', 'erp_movimiento_n').replace('id_consecutivo INTEGER NOT NULL UNIQUE', 'id_consecutivo INTEGER NOT NULL').replace(/\)\s*$/, ', UNIQUE (sucursal, id_consecutivo))'))
+    db.exec('INSERT INTO erp_movimiento_n SELECT * FROM erp_movimiento; DROP TABLE erp_movimiento; ALTER TABLE erp_movimiento_n RENAME TO erp_movimiento')
+  })()
+  db.pragma('foreign_keys = ON')
+}
 db.exec(`
 CREATE TABLE IF NOT EXISTS erp_movimiento (
-  id INTEGER PRIMARY KEY, id_consecutivo INTEGER NOT NULL UNIQUE, sucursal TEXT NOT NULL, unidad TEXT NOT NULL,
+  id INTEGER PRIMARY KEY, id_consecutivo INTEGER NOT NULL, sucursal TEXT NOT NULL, unidad TEXT NOT NULL,
   tipo TEXT NOT NULL CHECK (tipo IN ('CHECKIN', 'CHECKOUT')), folio TEXT NOT NULL, fecha_programada TEXT, usuario TEXT NOT NULL, observaciones TEXT,
   estado TEXT NOT NULL DEFAULT 'recibido' CHECK (estado IN ('recibido', 'terminado', 'cancelado')),
   resultado TEXT, recibido_en TEXT NOT NULL DEFAULT (datetime('now', 'localtime')), terminado_en TEXT, confirmado_en TEXT, cancelado_en TEXT,
-  intentos INTEGER NOT NULL DEFAULT 0, siguiente_intento TEXT, ultimo_error TEXT);
+  intentos INTEGER NOT NULL DEFAULT 0, siguiente_intento TEXT, ultimo_error TEXT, UNIQUE (sucursal, id_consecutivo));
 CREATE INDEX IF NOT EXISTS erp_mov_estado ON erp_movimiento (estado, sucursal);
 CREATE TABLE IF NOT EXISTS erp_documento (
   movimiento_id INTEGER NOT NULL REFERENCES erp_movimiento(id), orden INTEGER NOT NULL, folio TEXT NOT NULL, contraparte TEXT, PRIMARY KEY (movimiento_id, orden));
@@ -54,6 +65,8 @@ export function leerXml(txt) {
   return raiz
 }
 const hijo = (n, nombre) => n?.hijos.find((h) => local(h.nombre) === nombre.toLowerCase())
+// GeneXus 9 envuelve cada elemento de una colección dos veces (<Documento><Documento>…</Documento></Documento>)
+const desenvolver = (n) => { while (n.hijos.length === 1 && local(n.hijos[0].nombre) === local(n.nombre)) n = n.hijos[0]; return n }
 const val = (n, nombre) => (hijo(n, nombre)?.texto ?? '').trim()
 // Busca elementos por nombre a cualquier profundidad, sin entrar en los que ya encontró
 const buscar = (n, nombre, out = []) => { for (const h of n?.hijos || []) { if (local(h.nombre) === nombre) out.push(h); else buscar(h, nombre, out) } return out }
@@ -73,6 +86,16 @@ function problemaClave(dada) {
   return dada.length === clave.length && crypto.timingSafeEqual(Buffer.from(dada), Buffer.from(clave)) ? '' : 'Clave incorrecta'
 }
 
+// Para la bitácora: en qué no coincide una clave rechazada, sin escribir la clave
+export function pistaClave(dada, clave = process.env.WMS_ERP_CLAVE || '') {
+  dada = String(dada || '')
+  if (!dada) return 'llegó vacía (revisar el parámetro Clave)'
+  if (dada === 'PEDIR-A-SISTEMAS') return 'llegó el texto de ejemplo, no la clave'
+  if (dada.length < clave.length && clave.startsWith(dada)) return `llegó cortada: ${dada.length} de ${clave.length} caracteres (la variable es más corta que la clave)`
+  if (dada.toLowerCase() === clave.toLowerCase()) return 'difiere solo en mayúsculas y minúsculas'
+  return `no coincide: llegaron ${dada.length} caracteres, la clave tiene ${clave.length}`
+}
+
 // Sucursal como la manda el ERP (SMN18) o como la usa el WMS (BCE)
 const sucursalDe = (s) => { const t = String(s || '').trim().toUpperCase(), c = UNIDADES.find((u) => u.bu === t)?.clave || t; return esSucursal(c) ? c : null }
 
@@ -86,12 +109,12 @@ function validar(m) {
   if (!v.suc) return [v, `Sucursal desconocida: ${unidad || '(vacía)'}`]
   if (!['CHECKIN', 'CHECKOUT'].includes(tipo)) return [v, 'Tipo debe ser CHECKIN o CHECKOUT']
   if (!v.usuario || v.usuario.length > 30) return [v, 'Usuario obligatorio (máximo 30)']
-  const docs = hijo(m, 'Documentos')?.hijos || []
+  const docs = (hijo(m, 'Documentos')?.hijos || []).map(desenvolver)
   if (!docs.length) return [v, 'El movimiento no trae Documentos']
   if (docs.length > LIM.docs) return [v, `Máximo ${LIM.docs} documentos por movimiento`]
   let total = 0
   for (const [i, dn] of docs.entries()) {
-    const folio = val(dn, 'Folio'), donde = `Documento ${folio || i + 1}`, items = hijo(dn, 'Renglones')?.hijos || []
+    const folio = val(dn, 'Folio'), donde = `Documento ${folio || i + 1}`, items = (hijo(dn, 'Renglones')?.hijos || []).map(desenvolver)
     if (!folio || folio.length > 20) return [v, `${donde}: Folio obligatorio (máximo 20)`]
     if (v.docs.some((x) => x.folio === folio)) return [v, `${donde}: viene repetido en el movimiento`]
     if (!items.length) return [v, `${donde}: no trae renglones`]
@@ -128,13 +151,13 @@ const guardar = db.transaction((v) => {
 
 function recibir(m) {
   const [v, problema] = validar(m)
-  const acuse = (estado, mensaje = '') => ['Acuse', [['IdConsecutivo', val(m, 'IdConsecutivo')], ['Estado', estado], ['Mensaje', mensaje]]]
+  const acuse = (estado, mensaje = '') => ['Acuse', [['IdConsecutivo', val(m, 'IdConsecutivo')], ['Sucursal', val(m, 'Sucursal')], ['Estado', estado], ['Mensaje', mensaje]]]
   if (problema) return acuse('RECHAZADO', problema)
-  const ya = db.prepare('SELECT folio FROM erp_movimiento WHERE id_consecutivo = ?').get(v.id)
-  if (ya) return acuse('DUPLICADO', ya.folio === v.folio ? 'Ya se había recibido' : `Ese IdConsecutivo ya se usó (${ya.folio})`)
-  const abierto = db.prepare("SELECT m.id_consecutivo FROM erp_documento d JOIN erp_movimiento m ON m.id = d.movimiento_id WHERE d.folio = ? AND m.tipo = ? AND m.estado = 'recibido'")
+  const ya = db.prepare('SELECT folio FROM erp_movimiento WHERE sucursal = ? AND id_consecutivo = ?').get(v.suc, v.id)
+  if (ya) return acuse('DUPLICADO', ya.folio === v.folio ? 'Ya se había recibido' : `Ese IdConsecutivo ya se usó en esta sucursal (${ya.folio})`)
+  const abierto = db.prepare("SELECT m.id_consecutivo FROM erp_documento d JOIN erp_movimiento m ON m.id = d.movimiento_id WHERE d.folio = ? AND m.tipo = ? AND m.sucursal = ? AND m.estado = 'recibido'")
   for (const d of v.docs) {
-    const a = abierto.get(d.folio, v.tipo)
+    const a = abierto.get(d.folio, v.tipo, v.suc)
     if (a) return acuse('RECHAZADO', `El folio ${d.folio} ya está en un movimiento abierto (IdConsecutivo ${a.id_consecutivo})`)
   }
   guardar(v)
@@ -215,7 +238,7 @@ export async function avisarResultados() {
     const ns = process.env.WMS_ERP_AVISO_NS || NS, proc = process.env.WMS_ERP_AVISO_PROC || 'WmsRecibirResultados'
     // El resultado va como texto XML (lo lee &Resultados.FromXml() del lado del ERP): no depende de cómo GeneXus nombre los parámetros SDT
     const interno = `<WmsResultados xmlns="${esc(ns)}">${lista.map((m) => nodo(nodoResultado(m))).join('')}</WmsResultados>`
-    const acuses = new Map()
+    const acuses = new Map(), acuseDe = (m) => acuses.get(`${m.sucursal}|${m.id_consecutivo}`) || acuses.get(`|${m.id_consecutivo}`)
     let falla = ''
     try {
       const r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(30e3),
@@ -225,18 +248,18 @@ export async function avisarResultados() {
       if (fault) throw new Error(fault.texto.trim())
       if (!r.ok) throw new Error(`El ERP respondió ${r.status}`)
       const resp = buscar(x, 'respuesta')[0]?.texto.trim()
-      for (const a of buscar(resp ? leerXml(resp) : x, 'acuse')) acuses.set(Number(val(a, 'IdConsecutivo')), [val(a, 'Estado').toUpperCase(), val(a, 'Mensaje')])
+      for (const a of buscar(resp ? leerXml(resp) : x, 'acuse')) acuses.set(`${sucursalDe(val(a, 'Sucursal')) || ''}|${Number(val(a, 'IdConsecutivo'))}`, [val(a, 'Estado').toUpperCase(), val(a, 'Mensaje')])
       if (!acuses.size) throw new Error('El ERP no regresó acuses')
     } catch (e) { falla = String(e.message || e).slice(0, 200) }
     db.transaction(() => {
       for (const m of lista) {
-        const [estado, mensaje] = acuses.get(m.id_consecutivo) || []
+        const [estado, mensaje] = acuseDe(m) || []
         if (ACEPTADO.has(estado)) db.prepare("UPDATE erp_movimiento SET confirmado_en = datetime('now', 'localtime'), ultimo_error = NULL WHERE id = ?").run(m.id)
         else db.prepare(`UPDATE erp_movimiento SET intentos = intentos + 1, ultimo_error = ?, siguiente_intento = datetime('now', 'localtime', '+' || MIN(1 << intentos, 60) || ' minutes') WHERE id = ?`)
           .run(falla || `${estado || 'Sin acuse'}${mensaje ? `: ${mensaje}` : ''}`.slice(0, 200), m.id)
       }
     })()
-    return { enviados: lista.length, aceptados: lista.filter((m) => ACEPTADO.has(acuses.get(m.id_consecutivo)?.[0])).length, falla }
+    return { enviados: lista.length, aceptados: lista.filter((m) => ACEPTADO.has(acuseDe(m)?.[0])).length, falla }
   } finally { avisando = false }
 }
 export function iniciarAvisos() {
@@ -267,30 +290,32 @@ export function conErp(d, suc) {
 }
 
 // ---- Web service SOAP (document/literal) que consume el ERP ----
+// Cada <Id> trae IdConsecutivo y Sucursal; sin Sucursal se acepta solo si ese número existe en una sola sucursal
 function porIds(x, accion) {
-  const ids = buscar(hijo(x, 'Ids') || x, 'idconsecutivo').map((n) => n.texto.trim()).filter(Boolean)
+  const ids = buscar(hijo(x, 'Ids') || x, 'id').map(desenvolver).map((n) => ({ id: val(n, 'IdConsecutivo'), unidad: val(n, 'Sucursal') })).filter((i) => i.id)
   if (!ids.length || ids.length > 500) return { error: 'Manda de 1 a 500 IdConsecutivo' }
-  return { lista: ids.map((id) => ['Acuse', [['IdConsecutivo', id], ...accion(Number(id))]]) }
+  return { lista: ids.map((i) => {
+    const ms = db.prepare('SELECT * FROM erp_movimiento WHERE id_consecutivo = ?').all(Number(i.id)), suc = sucursalDe(i.unidad)
+    const m = i.unidad ? ms.find((x) => x.sucursal === suc) : ms.length === 1 ? ms[0] : null
+    const r = !i.unidad && ms.length > 1 ? [['Estado', 'RECHAZADO'], ['Mensaje', 'Ese IdConsecutivo existe en varias sucursales; manda también la Sucursal']]
+      : !m ? [['Estado', 'RECHAZADO'], ['Mensaje', 'No existe ese IdConsecutivo en esa sucursal']] : accion(m)
+    return ['Acuse', [['IdConsecutivo', i.id], ['Sucursal', i.unidad || m?.unidad || ''], ...r]]
+  }) }
 }
-const mov = (id) => db.prepare('SELECT * FROM erp_movimiento WHERE id_consecutivo = ?').get(id)
 const OPS = {
   EnviarMovimientos: { sale: 'Acuses', hacer: (x) => {
-    const movs = buscar(hijo(x, 'Movimientos') || x, 'movimiento')
+    const movs = buscar(hijo(x, 'Movimientos') || x, 'movimiento').map(desenvolver)
     if (!movs.length) return { error: 'No vino ningún Movimiento' }
     if (movs.length > LIM.mov) return { error: `Máximo ${LIM.mov} movimientos por envío` }
     return { lista: movs.map(recibir) }
   } },
   ConsultarResultados: { sale: 'Resultados', hacer: () => { actualizar(); return { lista: porEntregar().map(nodoResultado) } } },
-  ConfirmarResultados: { sale: 'Acuses', hacer: (x) => porIds(x, (id) => {
-    const m = mov(id)
-    if (!m) return [['Estado', 'RECHAZADO'], ['Mensaje', 'No existe ese IdConsecutivo']]
+  ConfirmarResultados: { sale: 'Acuses', hacer: (x) => porIds(x, (m) => {
     if (m.estado !== 'terminado') return [['Estado', 'RECHAZADO'], ['Mensaje', m.estado === 'cancelado' ? 'Está cancelado' : 'Todavía no se termina en piso']]
     db.prepare("UPDATE erp_movimiento SET confirmado_en = COALESCE(confirmado_en, datetime('now', 'localtime')) WHERE id = ?").run(m.id)
     return [['Estado', 'CONFIRMADO'], ['Mensaje', '']]
   }) },
-  CancelarMovimientos: { sale: 'Acuses', hacer: (x) => porIds(x, (id) => {
-    const m = mov(id)
-    if (!m) return [['Estado', 'RECHAZADO'], ['Mensaje', 'No existe ese IdConsecutivo']]
+  CancelarMovimientos: { sale: 'Acuses', hacer: (x) => porIds(x, (m) => {
     if (m.estado === 'cancelado') return [['Estado', 'CANCELADO'], ['Mensaje', 'Ya estaba cancelado']]
     const empezado = db.prepare('SELECT 1 FROM movimiento WHERE sucursal = ? AND doc = ? AND folio = ? LIMIT 1').get(m.sucursal, MOV[m.tipo], m.folio)
     if (m.estado !== 'recibido' || empezado) return [['Estado', 'RECHAZADO'], ['Mensaje', 'Ya se empezó a atender en piso; no se puede cancelar']]
@@ -315,7 +340,7 @@ ${tipo('Documento', s('Folio'), s('Contraparte', undefined, 1), s('Renglones', '
 ${arr('ArrayOfDocumento', 'Documento', 'Documento')}
 ${tipo('Movimiento', s('IdConsecutivo', 'xs:long'), s('Sucursal'), s('Tipo'), s('FechaProgramada', 'xs:dateTime', 1), s('Usuario'), s('Observaciones', undefined, 1), s('Documentos', 'tns:ArrayOfDocumento'))}
 ${arr('ArrayOfMovimiento', 'Movimiento', 'Movimiento')}
-${tipo('Acuse', s('IdConsecutivo', 'xs:long'), s('Estado'), s('Mensaje'))}
+${tipo('Acuse', s('IdConsecutivo', 'xs:long'), s('Sucursal'), s('Estado'), s('Mensaje'))}
 ${arr('ArrayOfAcuse', 'Acuse', 'Acuse')}
 ${tipo('RenglonResultado', ...ren)}
 ${arr('ArrayOfRenglonResultado', 'Renglon', 'RenglonResultado')}
@@ -324,7 +349,7 @@ ${tipo('DocumentoResultado', s('Folio'), s('Renglones', 'tns:ArrayOfRenglonResul
 ${arr('ArrayOfDocumentoResultado', 'Documento', 'DocumentoResultado')}
 ${tipo('Resultado', s('IdConsecutivo', 'xs:long'), s('Sucursal'), s('Tipo'), s('Estado'), s('FechaInicio', 'xs:dateTime'), s('FechaFin', 'xs:dateTime'), s('Atendio'), s('Documentos', 'tns:ArrayOfDocumentoResultado'), s('Sobrantes', 'tns:ArrayOfSobrante'))}
 ${arr('ArrayOfResultado', 'Resultado', 'Resultado')}
-${tipo('Id', s('IdConsecutivo', 'xs:long'))}
+${tipo('Id', s('IdConsecutivo', 'xs:long'), s('Sucursal', undefined, 1))}
 ${arr('ArrayOfId', 'Id', 'Id')}
 ${op('EnviarMovimientos', s('Clave') + s('Movimientos', 'tns:ArrayOfMovimiento'), s('Acuses', 'tns:ArrayOfAcuse'))}
 ${op('ConsultarResultados', s('Clave'), s('Resultados', 'tns:ArrayOfResultado'))}
@@ -342,12 +367,18 @@ export function rutasErp(r) {
   r.get('/erp/ws', (q, res) => res.type('text/xml; charset=utf-8').send(wsdl(`${q.protocol}://${q.get('host')}${q.baseUrl}/erp/ws`)))
   r.post('/erp/ws', express.text({ type: () => true, limit: '5mb' }), (q, res) => {
     const enviar = (code, cuerpo) => res.status(code).type('text/xml; charset=utf-8').send(sobre(cuerpo))
-    const falla = (msg) => enviar(500, `<soap:Fault><faultcode>soap:Client</faultcode><faultstring>${esc(msg)}</faultstring></soap:Fault>`)
+    // Bitácora (datos/servidor.log): cada llamada del ERP con su resultado, para revisar el intercambio sin tocar nada. Nunca la clave.
+    const anotar = (txt) => console.log(`${new Date().toLocaleString('sv-SE')} erp/ws ${q.ip} ${txt}`)
+    const falla = (msg) => { anotar(`RECHAZADA: ${msg}`); return enviar(500, `<soap:Fault><faultcode>soap:Client</faultcode><faultstring>${esc(msg)}</faultstring></soap:Fault>`) }
+    // Copia de la última llamada para revisar lo que mandó el ERP; la clave se tapa
+    const clave = process.env.WMS_ERP_CLAVE
+    fs.writeFile(new URL('./datos/erp-ultima-llamada.xml', import.meta.url), clave ? String(q.body || '').split(clave).join('(oculta)') : String(q.body || ''), () => {})
     let x
     try { x = leerXml(String(q.body || '')) } catch (e) { return falla(e.message) }
     const op = (buscar(x, 'body')[0] || x).hijos[0], nombre = Object.keys(OPS).find((n) => n.toLowerCase() === local(op?.nombre || ''))
     if (!nombre) return falla(`Operación desconocida: ${op?.nombre || '(ninguna)'}`)
     const problema = problemaClave(val(op, 'Clave') || q.get('x-clave-erp')), { lista = [], error = '' } = problema ? { error: problema } : OPS[nombre].hacer(op)
+    anotar(`${nombre}: ${error ? `error "${error}"${error === 'Clave incorrecta' ? `, ${pistaClave(val(op, 'Clave') || q.get('x-clave-erp'))}${val(op, 'Clave') ? '' : `; campos recibidos: ${op.hijos.map((h) => h.nombre).join(', ') || '(ninguno)'}`}` : ''}` : `ok, ${lista.length} ${lista.length === 1 ? 'elemento' : 'elementos'}${lista.filter(([n]) => n === 'Acuse').map(([, c]) => { const x = Object.fromEntries(c); return ` | Id ${x.IdConsecutivo || '?'}${x.Sucursal ? ` ${x.Sucursal}` : ''}: ${x.Estado}${x.Mensaje ? ` (${x.Mensaje})` : ''}` }).join('')}`}`)
     enviar(200, `<${nombre}Response xmlns="${NS}">${nodo([OPS[nombre].sale, lista])}${nodo(['Error', error])}</${nombre}Response>`)
   })
 }

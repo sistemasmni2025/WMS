@@ -9,6 +9,7 @@ import { verificarPin } from './pin.js'
 import { Rechazo, hay, existenciaDe, yaRegistrado, uuidValido, registrar, art } from './kardex.js'
 import { rutasOperacion } from './operacion.js'
 import { rutasMapas } from './mapas.js'
+import { rutasAvitec } from './avitec.js'
 import { rutasAgenda } from './agenda.js'
 import { rutasErp, conErp } from './erp.js'
 
@@ -337,6 +338,7 @@ r.post('/acomodo', conSesion, (q, res) => {
 
 rutasOperacion(r, { conSesion, err, buscarDoc, hechoPorClave, terminado }) // Contar, Embarcar, historial y supervisión
 rutasMapas(r, { err }) // tráfico e incidentes de TomTom (con clave en server/.env)
+rutasAvitec(r, { err }) // GPS de las unidades (AVITEC, con usuario en server/.env)
 rutasAgenda(r, { err }) // agenda de trabajo
 rutasErp(r) // intercambio de check-in y check-out con el ERP (XML)
 

@@ -3,7 +3,7 @@ import logoNieto from './assets/logo_nieto.png'
 import logoN from './assets/logo_n.png'
 import { Confirmador } from './confirmar'
 import { RelojLateral } from './reloj'
-import { Boxes, ArrowLeftRight, Search, CalendarDays, Truck, Menu, X, ChevronsUpDown, Check, Orbit } from 'lucide-react'
+import { Boxes, ArrowLeftRight, Search, CalendarDays, Truck, Menu, X, ChevronsUpDown, Check, Orbit, MapPinned } from 'lucide-react'
 import { ENTRADAS, SALIDAS, SUCURSAL, USUARIO, HAY_REALES, cambiarSucursal, SUCURSALES_REALES } from './data'
 import Tablero from './screens/Tablero'
 import Documentos from './screens/Documentos'
@@ -14,6 +14,7 @@ import Traspasos, { SeguimientoTraspaso } from './screens/Traspasos'
 import Etiquetas from './screens/Etiquetas'
 import Agenda from './screens/Agenda'
 import Carrusel from './screens/Carrusel'
+import Gps from './screens/Gps'
 
 const NAV = [
   { ruta: 'tablero', txt: 'Almacén virtual', icono: Boxes, tambien: ['conteos', 'bodega', 'etiquetas'] }, // lienzo 3D, levantamiento y conteos
@@ -22,6 +23,7 @@ const NAV = [
   { ruta: 'inventario', txt: 'Inventario', icono: Search },
   { ruta: 'traspasos', txt: 'Traslados y Traspasos', icono: Truck },
   { ruta: 'carrusel', txt: 'Carrusel', icono: Orbit }, // existencia de toda la red y cuándo llega (fase 1: consulta)
+  { ruta: 'gps', txt: 'GPS', icono: MapPinned }, // dónde está cada unidad en este momento
 ]
 const BARRA_MOVIL = ['tablero', 'agenda', 'entradas', 'inventario']
 
@@ -109,6 +111,7 @@ export default function App() {
   else if (seccion === 'etiquetas') pantalla = <Etiquetas />
   else if (seccion === 'agenda') pantalla = <Agenda />
   else if (seccion === 'carrusel') pantalla = <Carrusel />
+  else if (seccion === 'gps') pantalla = <Gps elegida={folio} />
   else if (seccion === 'traspasos') pantalla = folio ? <SeguimientoTraspaso key={folio} clave={folio} /> : <Traspasos />
   else pantalla = <Tablero docs={docs} />
   const completa = seccion === 'bodega' // el área de trabajo usa toda la pantalla

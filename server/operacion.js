@@ -1,6 +1,7 @@
 // Procesos de piso además del cotejo: Contar, Embarcar, historial ("quién lo movió") y supervisión. Reglas: docs/10.
 import crypto from 'node:crypto'
 import { db } from './db.js'
+import { recorridoDelViaje } from './avitec.js'
 import { datosDe, esSucursal, lugar, ubicaciones, resolverCodigo } from './datos.js'
 import { lugaresGuarda } from '../web/src/bodega/reglas.js'
 import { Rechazo, hay, yaRegistrado, uuidValido, registrar, art } from './kardex.js'
@@ -257,7 +258,11 @@ export function rutasOperacion(r, { conSesion, err, buscarDoc, hechoPorClave, te
   })
 
   r.get('/gps/:sucursal/:folio', (q, res) => {
-    res.json(db.prepare('SELECT lat, lng, velocidad, rumbo, ts, unidad FROM gps_posicion WHERE sucursal = ? AND folio = ? ORDER BY ts LIMIT 2000').all(q.params.sucursal, q.params.folio))
+    const propias = db.prepare('SELECT lat, lng, velocidad, rumbo, ts, unidad FROM gps_posicion WHERE sucursal = ? AND folio = ? ORDER BY ts LIMIT 2000').all(q.params.sucursal, q.params.folio)
+    if (propias.length) return res.json(propias)
+    // Si no, la unidad que lo lleva según la factura de traslado, con su GPS de AVITEC
+    const d = datosDe(q.params.sucursal), doc = d && [...d.salidas, ...d.entradas].find((x) => x.folio === q.params.folio && x.viaje)
+    res.json(doc ? recorridoDelViaje(doc.viaje) : [])
   })
 
   // ---- Historial: quién movió qué, cuándo y de dónde a dónde ----

@@ -43,6 +43,7 @@ def principal():
         correr('extraer.py', 'todas')
         correr('complementos.py')
         correr('viajes.py')  # rutas reales entre sucursales para el carrusel
+        correr('compras.py')  # promedio de ventas, pedidos y cobertura (si hay acceso a la base de compras)
         nuevos = sorted(f for f in os.listdir(PREPARA) if f.endswith('.json'))
         for f in sorted(nuevos, key=lambda f: f == 'indice.json'):  # el índice al final
             os.replace(os.path.join(PREPARA, f), os.path.join(PUBLICO, f))

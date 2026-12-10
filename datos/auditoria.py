@@ -11,7 +11,7 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 REALES = os.path.join(AQUI, '..', 'web', 'public', 'reales')
 SALIDA = os.path.join(AQUI, 'auditoria')
 archivos = {os.path.basename(f)[:-5]: json.load(open(f, encoding='utf-8')) for f in glob.glob(os.path.join(REALES, '*.json'))
-            if os.path.basename(f)[:-5] not in ('indice', 'fotos', 'viajes', 'red')}
+            if os.path.basename(f)[:-5] not in ('indice', 'fotos', 'viajes', 'red', 'compras')}
 claves = sys.argv[1:] or sorted(archivos)
 
 

@@ -29,7 +29,8 @@ Resultado, Id: ajustar al nombre que haya creado GeneXus.
  Acuses = uno por movimiento / id:
           RECIBIDO   entro al WMS (en multiple, Mensaje dice el folio con el
                      que se atiende en piso, ej. "REC-1001")
-          DUPLICADO  ese IdConsecutivo ya habia entrado (reenviar es seguro)
+          DUPLICADO  ese IdConsecutivo ya habia entrado en esa sucursal
+                     (reenviar es seguro)
           RECHAZADO  no entro; Mensaje dice por que
           CONFIRMADO / CANCELADO  respuesta de confirmar / cancelar
 
@@ -42,8 +43,9 @@ Resultado, Id: ajustar al nombre que haya creado GeneXus.
  Estructura de lo que se manda
 ----------------------------------------------------------------------------
  Movimiento
-   IdConsecutivo     N(10)   consecutivo GENERAL del ERP, no se repite nunca
-                             (no depende de la sucursal)
+   IdConsecutivo     N(10)   consecutivo de la SUCURSAL en el ERP (el que ya lleva).
+                             No se repite dentro de la sucursal; el WMS identifica
+                             el movimiento por Sucursal + IdConsecutivo
    Sucursal          C(10)   donde se atiende: SMN18, BCE...
    Tipo              C(10)   CHECKIN o CHECKOUT
    FechaProgramada   DateTime  (opcional)
@@ -110,7 +112,7 @@ Content-Type: text/xml; charset=utf-8
 Respuesta:
 <soap:Envelope ...><soap:Body>
  <EnviarMovimientosResponse xmlns="WMS">
-  <Acuses><Acuse><IdConsecutivo>1001</IdConsecutivo><Estado>RECIBIDO</Estado><Mensaje>En piso se atiende como REC-1001</Mensaje></Acuse></Acuses>
+  <Acuses><Acuse><IdConsecutivo>1001</IdConsecutivo><Sucursal>SMN18</Sucursal><Estado>RECIBIDO</Estado><Mensaje>En piso se atiende como REC-1001</Mensaje></Acuse></Acuses>
   <Error></Error>
  </EnviarMovimientosResponse>
 </soap:Body></soap:Envelope>
